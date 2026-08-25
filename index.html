@@ -71,10 +71,54 @@
       padding: 20px;
     }
     .panel h2 { margin: 0 0 12px; font-size: 1rem; color: var(--muted); font-weight: 600; }
-    .sim-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .sim-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+    .sim-row:last-child { margin-bottom: 0; }
     .sim-row input[type="range"] { flex: 1; min-width: 200px; accent-color: var(--accent); }
     label { font-size: 0.9rem; }
     #sim-label { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 48px; display: inline-block; }
+
+    .camera-layout { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+    .camera-preview {
+      width: 240px;
+      height: 180px;
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      position: relative;
+    }
+    .camera-preview video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+    .camera-controls { flex: 1; min-width: 240px; }
+    button {
+      background: #1c1c26;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    button:disabled { opacity: 0.5; cursor: default; }
+    .pose-label { font-size: 1.1rem; font-weight: 600; margin: 12px 0 8px; }
+    .camera-error {
+      color: #fca5a5;
+      background: #2a1414;
+      border: 1px solid #5c2323;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      margin-top: 8px;
+    }
+    .telemetry-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+    .telemetry-row .stat { min-width: 80px; padding: 6px 12px; }
+    .telemetry-row .stat .value { font-size: 0.95rem; }
   </style>
 </head>
 <body>
@@ -99,6 +143,34 @@
       <label><input type="checkbox" id="sim-toggle" /> Simulate time of day</label>
       <input type="range" id="sim-slider" min="0" max="24" step="0.1" value="12" disabled />
       <span id="sim-label">12:00</span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Gesture control</h2>
+    <div class="camera-layout">
+      <div class="camera-preview">
+        <video id="camera-video" autoplay playsinline muted></video>
+      </div>
+      <div class="camera-controls">
+        <button id="camera-toggle" type="button">Enable camera</button>
+        <div class="pose-label">Status: <span id="camera-status">Off</span> — <span id="pose-label">—</span></div>
+        <div class="telemetry-row">
+          <div class="stat"><span class="label">FPS</span><span class="value" id="telemetry-fps">0</span></div>
+          <div class="stat"><span class="label">Latency</span><span class="value" id="telemetry-latency">0 ms</span></div>
+          <div class="stat"><span class="label">Confidence</span><span class="value" id="telemetry-confidence">—</span></div>
+          <div class="stat"><span class="label">Hand seen</span><span class="value" id="telemetry-hand">No</span></div>
+        </div>
+        <div id="camera-error" class="camera-error" hidden></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Gesture calibration</h2>
+    <div id="calibration-form"></div>
+    <div class="sim-row" style="margin-top: 12px;">
+      <button id="reset-thresholds" type="button">Reset to defaults</button>
     </div>
   </div>
 

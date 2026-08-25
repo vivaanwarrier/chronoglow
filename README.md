@@ -17,8 +17,9 @@ Phase 1 (software-only), in progress:
 - [x] Circadian color engine (CCT-over-day curve, Kelvin→RGB) — [src/colorEngine.js](src/colorEngine.js)
 - [x] Shared state store — [src/state.js](src/state.js)
 - [x] Simulated LED strip renderer with smooth transitions — [src/renderer.js](src/renderer.js)
-- [ ] Webcam gesture recognition (MediaPipe HandLandmarker)
-- [ ] Settings/calibration panel
+- [x] Webcam gesture recognition (MediaPipe HandLandmarker) — [src/gestureClassifier.js](src/gestureClassifier.js), [src/handTracking.js](src/handTracking.js)
+- [x] Gesture → lighting action mapping — [src/gestureController.js](src/gestureController.js)
+- [x] Settings/calibration panel (bounded threshold tuning)
 - [ ] `/api/agent` backend + the 3 agents
 - [ ] Benchmarking suite
 
