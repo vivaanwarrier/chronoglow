@@ -10,6 +10,7 @@ import {
   resetThresholds,
 } from "./thresholds.js";
 import { getSystemTelemetry, subscribeSystemTelemetry } from "./telemetry.js";
+import { createAgentOrchestrator, subscribeAgentLog } from "./agents/orchestrator.js";
 
 const canvas = document.getElementById("led-strip");
 const renderer = createRenderer(canvas);
@@ -235,3 +236,85 @@ resetThresholdsBtn.addEventListener("click", () => {
 });
 
 buildCalibrationForm();
+
+// --- Agents -------------------------------------------------------------
+
+const agentStatusEl = document.getElementById("agent-status");
+const agentLogEl = document.getElementById("agent-log");
+const proposalBanner = document.getElementById("proposal-banner");
+const proposalText = document.getElementById("proposal-text");
+const proposalAccept = document.getElementById("proposal-accept");
+const proposalDismiss = document.getElementById("proposal-dismiss");
+const notifyBanner = document.getElementById("notify-banner");
+const runCoachBtn = document.getElementById("run-coach");
+const runCalibrationBtn = document.getElementById("run-calibration");
+const runHealthBtn = document.getElementById("run-health");
+
+const orchestrator = createAgentOrchestrator({
+  onCoachProposal: (proposal) => {
+    proposalBanner.hidden = false;
+    proposalText.textContent = `${proposal.reason} (→ ${proposal.colorTempK}K, ${Math.round(proposal.brightness * 100)}%)`;
+  },
+  onNotify: (message) => {
+    notifyBanner.hidden = false;
+    notifyBanner.textContent = message;
+    setTimeout(() => {
+      notifyBanner.hidden = true;
+    }, 8000);
+  },
+});
+
+proposalAccept.addEventListener("click", () => {
+  orchestrator.acceptProposal();
+  proposalBanner.hidden = true;
+});
+proposalDismiss.addEventListener("click", () => {
+  orchestrator.dismissProposal();
+  proposalBanner.hidden = true;
+});
+
+function setRunButtonsDisabled(disabled) {
+  runCoachBtn.disabled = disabled;
+  runCalibrationBtn.disabled = disabled;
+  runHealthBtn.disabled = disabled;
+}
+
+async function runAndRefresh(fn) {
+  setRunButtonsDisabled(true);
+  try {
+    await fn();
+  } finally {
+    setRunButtonsDisabled(orchestrator.isDisabled());
+  }
+}
+
+runCoachBtn.addEventListener("click", () => runAndRefresh(orchestrator.runCoach));
+runCalibrationBtn.addEventListener("click", () => runAndRefresh(orchestrator.runCalibration));
+runHealthBtn.addEventListener("click", () => runAndRefresh(orchestrator.runHealth));
+
+subscribeAgentLog((log) => {
+  agentLogEl.innerHTML = "";
+  for (const entry of log.slice(-25).reverse()) {
+    const row = document.createElement("div");
+    row.className = "agent-log-row";
+    const time = new Date(entry.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const actionsText = entry.actions?.length
+      ? entry.actions.map((a) => a.tool).join(", ")
+      : entry.error
+        ? `error: ${entry.error}`
+        : entry.disabled
+          ? "disabled"
+          : "no action";
+    row.textContent = `[${time}] ${entry.agentType}: ${actionsText}${entry.reasoning ? ` — ${entry.reasoning}` : ""}`;
+    agentLogEl.appendChild(row);
+  }
+
+  if (orchestrator.isDisabled()) {
+    agentStatusEl.textContent = "Disabled (see log)";
+    setRunButtonsDisabled(true);
+  } else {
+    agentStatusEl.textContent = "Enabled";
+  }
+});
+
+orchestrator.start();

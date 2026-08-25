@@ -20,7 +20,7 @@ Phase 1 (software-only), in progress:
 - [x] Webcam gesture recognition (MediaPipe HandLandmarker) — [src/gestureClassifier.js](src/gestureClassifier.js), [src/handTracking.js](src/handTracking.js)
 - [x] Gesture → lighting action mapping — [src/gestureController.js](src/gestureController.js)
 - [x] Settings/calibration panel (bounded threshold tuning)
-- [ ] `/api/agent` backend + the 3 agents
+- [x] `/api/agent` backend + the 3 agents — [api/agent.js](api/agent.js), [src/agents/](src/agents/) *(code complete; needs an `ANTHROPIC_API_KEY` to actually run — see below)*
 - [ ] Benchmarking suite
 
 See [DESIGN.md](DESIGN.md) for the full architecture, agent definitions, and
@@ -58,21 +58,60 @@ _TBD — Vercel link once deployed._
 
 ## Local setup
 
-Currently a static site (vanilla JS, ES modules, no build step):
+**Frontend only** (color engine, gestures, calibration — no agents):
 
 ```bash
 npm run dev
 # serves the app at http://localhost:3000
 ```
 
-Once the `/api/agent` backend is added, local dev will switch to `vercel dev`
-so the frontend and the serverless function run together; at that point copy
-`.env.example` to `.env.local` and fill in `ANTHROPIC_API_KEY`.
+**Full stack, including the 3 agents** (requires an Anthropic API key and the
+Vercel CLI, which `dev:full` fetches via npx):
+
+```bash
+cp .env.example .env.local
+# fill in ANTHROPIC_API_KEY in .env.local
+npm run dev:full
+# runs `vercel dev` -- serves the frontend AND /api/agent together
+```
+
+The first run of `vercel dev` will prompt you to log in to Vercel and link
+the project (or run standalone without linking, using `.env.local` directly).
 
 ## Environment variables
 
-See [.env.example](.env.example). The Anthropic API key is server-only and
-must never be exposed to the client.
+See [.env.example](.env.example).
+
+- `ANTHROPIC_API_KEY` — server-only, required to run the agents. Never
+  exposed to the client; only read inside [api/agent.js](api/agent.js).
+- `CHRONOGLOW_MODEL_ID` — optional, overrides the model used by all 3 agents
+  (defaults to `claude-opus-5`).
+
+## Agent backend design
+
+All 3 agents share one endpoint, `POST /api/agent`, with body
+`{ agentType: "coach" | "calibration" | "health", context: {...} }`. The
+frontend orchestrator ([src/agents/orchestrator.js](src/agents/orchestrator.js))
+gathers the relevant state/logs into `context` and calls this endpoint on
+each agent's own schedule (Coach: ~90s or on a long override; Calibration:
+every ~20 new gesture-log entries; Health: event-triggered on hand-lost/
+camera-error, with a cooldown). The backend ([api/agent.js](api/agent.js))
+runs a bounded server-side tool-use loop (max 4 iterations) against that
+agent's system prompt and tools — `get_*` tools resolve directly against the
+provided `context` (no database), and once the model calls its terminal
+*action* tool (`propose_lighting_change` / `update_thresholds` /
+`revert_to_auto_curve` + `notify_user`), that action is returned to the
+frontend to apply. Tool/prompt definitions live in
+[src/agents/toolDefinitions.js](src/agents/toolDefinitions.js), shared by
+both sides so the action-tool names can't drift.
+
+Verified so far (no real API key available in this environment): the
+Anthropic SDK call shape is correct end-to-end (a bogus key reaches
+Anthropic's servers and comes back as a real, cleanly-handled
+`AuthenticationError`), and the frontend orchestrator degrades gracefully
+when the endpoint is unreachable or misconfigured. **Not yet verified: an
+actual agent decision with a real key** — that needs you to run `npm run
+dev:full` with `ANTHROPIC_API_KEY` set.
 
 ## License
 

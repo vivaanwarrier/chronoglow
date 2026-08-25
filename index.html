@@ -119,6 +119,36 @@
     .telemetry-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
     .telemetry-row .stat { min-width: 80px; padding: 6px 12px; }
     .telemetry-row .stat .value { font-size: 0.95rem; }
+
+    .agent-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .agent-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+    .banner {
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.88rem;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .banner-proposal { background: #14202a; border: 1px solid #234b63; color: #bfe3fb; }
+    .banner-notify { background: #1a2414; border: 1px solid #3a5c23; color: #c9f5ac; }
+    .banner button { padding: 4px 12px; font-size: 0.8rem; }
+    .agent-log {
+      max-height: 220px;
+      overflow-y: auto;
+      background: #0e0e14;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .agent-log-row { padding: 3px 0; border-bottom: 1px solid #1c1c26; }
+    .agent-log-row:last-child { border-bottom: none; }
   </style>
 </head>
 <body>
@@ -172,6 +202,26 @@
     <div class="sim-row" style="margin-top: 12px;">
       <button id="reset-thresholds" type="button">Reset to defaults</button>
     </div>
+  </div>
+
+  <div class="panel">
+    <div class="agent-header">
+      <h2 style="margin: 0;">AI agents — Coach · Calibration · Health <span id="agent-status" style="color: var(--accent); font-weight: 600;">Enabled</span></h2>
+      <div class="agent-buttons">
+        <button id="run-coach" type="button">Run Coach now</button>
+        <button id="run-calibration" type="button">Run Calibration now</button>
+        <button id="run-health" type="button">Run Health now</button>
+      </div>
+    </div>
+    <div id="proposal-banner" class="banner banner-proposal" hidden>
+      <span id="proposal-text"></span>
+      <span>
+        <button id="proposal-accept" type="button">Accept</button>
+        <button id="proposal-dismiss" type="button">Dismiss</button>
+      </span>
+    </div>
+    <div id="notify-banner" class="banner banner-notify" hidden></div>
+    <div id="agent-log" class="agent-log"></div>
   </div>
 
   <script type="module" src="/src/main.js"></script>

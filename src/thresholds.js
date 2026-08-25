@@ -37,13 +37,32 @@ export function getDefaultThresholds() {
   return { ...DEFAULTS };
 }
 
+/**
+ * Clamps any known threshold keys in `patch` to BOUNDS; unknown keys and
+ * non-numeric values pass through untouched. Pure -- does not mutate the
+ * live threshold store. Shared by updateThresholds() and the backend agent
+ * endpoint (defense-in-depth clamp on the Gesture Calibration Agent's
+ * update_thresholds tool output).
+ */
+export function clampThresholdPatch(patch) {
+  const result = { ...patch };
+  for (const [key, value] of Object.entries(patch)) {
+    if (key in BOUNDS && typeof value === "number" && !Number.isNaN(value)) {
+      const [min, max] = BOUNDS[key];
+      result[key] = Math.min(max, Math.max(min, value));
+    }
+  }
+  return result;
+}
+
 /** Applies a partial threshold update, clamped to BOUNDS. Returns the new snapshot. */
 export function updateThresholds(patch) {
+  const clamped = clampThresholdPatch(patch);
   const applied = {};
-  for (const [key, value] of Object.entries(patch)) {
-    if (!(key in BOUNDS) || typeof value !== "number" || Number.isNaN(value)) continue;
-    const [min, max] = BOUNDS[key];
-    applied[key] = Math.min(max, Math.max(min, value));
+  for (const key of Object.keys(BOUNDS)) {
+    if (key in clamped && typeof clamped[key] === "number" && !Number.isNaN(clamped[key])) {
+      applied[key] = clamped[key];
+    }
   }
   thresholds = { ...thresholds, ...applied };
   notify();
