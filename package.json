@@ -1,0 +1,10 @@
+{
+  "name": "chronoglow",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Multi-agent gesture-controlled circadian lighting system (Phase 1, software only)",
+  "scripts": {
+    "dev": "npx --yes serve -l 3000 ."
+  }
+}

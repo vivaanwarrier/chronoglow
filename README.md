@@ -12,8 +12,18 @@ Architected so a real IR sensor and LED strip can be swapped in later
 
 ## Status
 
-Phase 1 (software-only) scaffold. See [DESIGN.md](DESIGN.md) for the full
-architecture, agent definitions, and Phase 2 hardware roadmap.
+Phase 1 (software-only), in progress:
+
+- [x] Circadian color engine (CCT-over-day curve, Kelvin→RGB) — [src/colorEngine.js](src/colorEngine.js)
+- [x] Shared state store — [src/state.js](src/state.js)
+- [x] Simulated LED strip renderer with smooth transitions — [src/renderer.js](src/renderer.js)
+- [ ] Webcam gesture recognition (MediaPipe HandLandmarker)
+- [ ] Settings/calibration panel
+- [ ] `/api/agent` backend + the 3 agents
+- [ ] Benchmarking suite
+
+See [DESIGN.md](DESIGN.md) for the full architecture, agent definitions, and
+Phase 2 hardware roadmap.
 
 ## Live demo
 
@@ -47,12 +57,16 @@ _TBD — Vercel link once deployed._
 
 ## Local setup
 
+Currently a static site (vanilla JS, ES modules, no build step):
+
 ```bash
-npm install
-cp .env.example .env.local
-# fill in ANTHROPIC_API_KEY in .env.local
 npm run dev
+# serves the app at http://localhost:3000
 ```
+
+Once the `/api/agent` backend is added, local dev will switch to `vercel dev`
+so the frontend and the serverless function run together; at that point copy
+`.env.example` to `.env.local` and fill in `ANTHROPIC_API_KEY`.
 
 ## Environment variables
 

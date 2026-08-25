@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChronoGlow</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #08080c;
+      --panel: #131319;
+      --border: #2a2a35;
+      --text: #e8e8ee;
+      --muted: #8a8a99;
+      --accent: #7dd3fc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 16px 64px;
+      gap: 24px;
+    }
+    header { text-align: center; }
+    h1 { margin: 0 0 4px; font-size: 1.6rem; letter-spacing: 0.02em; }
+    .tagline { margin: 0; color: var(--muted); font-size: 0.9rem; }
+
+    .strip-wrap {
+      width: min(900px, 92vw);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+    }
+    canvas#led-strip {
+      width: 100%;
+      height: 140px;
+      display: block;
+      border-radius: 10px;
+    }
+
+    .hud {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 16px;
+      justify-content: center;
+    }
+    .stat {
+      background: #0e0e14;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 16px;
+      min-width: 100px;
+      text-align: center;
+    }
+    .stat .label { display: block; font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    .stat .value { display: block; font-size: 1.15rem; font-weight: 600; margin-top: 2px; }
+
+    .panel {
+      width: min(900px, 92vw);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .panel h2 { margin: 0 0 12px; font-size: 1rem; color: var(--muted); font-weight: 600; }
+    .sim-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .sim-row input[type="range"] { flex: 1; min-width: 200px; accent-color: var(--accent); }
+    label { font-size: 0.9rem; }
+    #sim-label { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 48px; display: inline-block; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ChronoGlow</h1>
+    <p class="tagline">Simulated circadian LED strip — Phase 1 (software only)</p>
+  </header>
+
+  <div class="strip-wrap">
+    <canvas id="led-strip"></canvas>
+    <div class="hud">
+      <div class="stat"><span class="label">Color temp</span><span class="value" id="hud-temp">—</span></div>
+      <div class="stat"><span class="label">Brightness</span><span class="value" id="hud-brightness">—</span></div>
+      <div class="stat"><span class="label">Mode</span><span class="value" id="hud-mode">—</span></div>
+      <div class="stat"><span class="label">Clock</span><span class="value" id="hud-clock">—</span></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Time simulator (demo aid — previews the full-day curve)</h2>
+    <div class="sim-row">
+      <label><input type="checkbox" id="sim-toggle" /> Simulate time of day</label>
+      <input type="range" id="sim-slider" min="0" max="24" step="0.1" value="12" disabled />
+      <span id="sim-label">12:00</span>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
