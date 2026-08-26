@@ -28,7 +28,11 @@ Phase 2 hardware roadmap.
 
 ## Live demo
 
-_TBD — Vercel link once deployed._
+**https://chronoglow.vercel.app** — deployed on Vercel, including the
+`/api/agent` backend and all 3 agents (`ANTHROPIC_API_KEY` configured as a
+Vercel environment variable). Verified live: the app loads cleanly and the
+Health agent produced a real, correct decision when called against the
+deployed endpoint.
 
 ## Gesture vocabulary
 
