@@ -10,7 +10,23 @@ import {
   resetThresholds,
 } from "./thresholds.js";
 import { getSystemTelemetry, subscribeSystemTelemetry } from "./telemetry.js";
-import { createAgentOrchestrator, subscribeAgentLog } from "./agents/orchestrator.js";
+import { createAgentOrchestrator, subscribeAgentLog, exportAgentLog } from "./agents/orchestrator.js";
+import {
+  GESTURES,
+  armTrial,
+  disarm,
+  isArmed,
+  armedGesture,
+  recordIfArmed,
+  getTrials,
+  subscribeTrials,
+  clearTrials,
+  computePrecisionRecall,
+  computeLatencyStats,
+  exportTrialsCsv,
+  exportTrialsJson,
+  downloadTextFile,
+} from "./benchmark.js";
 
 const canvas = document.getElementById("led-strip");
 const renderer = createRenderer(canvas);
@@ -107,6 +123,16 @@ const POSE_LABELS = {
 function handleFrame(frame) {
   poseLabelEl.textContent = POSE_LABELS[frame.pose] ?? frame.pose;
   applyGestureFrame(frame);
+
+  if (isArmed()) {
+    let predicted = null;
+    if (frame.poseChanged && ["fist", "open_palm", "pinch"].includes(frame.pose)) {
+      predicted = frame.pose;
+    } else if (frame.event?.type === "swipe") {
+      predicted = frame.event.direction === "left" ? "swipe_left" : "swipe_right";
+    }
+    if (predicted) recordIfArmed(predicted, frame.confidence, frame.latencyMs);
+  }
 }
 
 async function toggleCamera() {
@@ -318,3 +344,66 @@ subscribeAgentLog((log) => {
 });
 
 orchestrator.start();
+
+// --- Benchmarking ---------------------------------------------------------
+
+const benchGestureSelect = document.getElementById("bench-gesture");
+const armTrialBtn = document.getElementById("bench-arm");
+const benchStatusEl = document.getElementById("bench-status");
+const benchCountsEl = document.getElementById("bench-counts");
+const benchLatencyEl = document.getElementById("bench-latency");
+const exportCsvBtn = document.getElementById("bench-export-csv");
+const exportJsonBtn = document.getElementById("bench-export-json");
+const exportSessionBtn = document.getElementById("bench-export-session");
+const clearTrialsBtn = document.getElementById("bench-clear");
+
+for (const g of GESTURES) {
+  const opt = document.createElement("option");
+  opt.value = g;
+  opt.textContent = g;
+  benchGestureSelect.appendChild(opt);
+}
+
+function refreshBenchmarkPanel() {
+  const trials = getTrials();
+  const pr = computePrecisionRecall();
+  benchCountsEl.innerHTML = "";
+  for (const g of GESTURES) {
+    const n = trials.filter((t) => t.intended === g).length;
+    const precision = pr[g]?.precision;
+    const recall = pr[g]?.recall;
+    const row = document.createElement("div");
+    row.textContent = `${g}: ${n} trials${precision !== null && precision !== undefined ? ` — precision ${precision}, recall ${recall}` : ""}`;
+    benchCountsEl.appendChild(row);
+  }
+
+  const latency = computeLatencyStats();
+  benchLatencyEl.textContent = latency.count
+    ? `avg ${latency.avgMs}ms · p95 ${latency.p95Ms}ms · worst ${latency.worstMs}ms (n=${latency.count})`
+    : "No latency samples yet (enable the camera and perform gestures).";
+
+  benchStatusEl.textContent = isArmed() ? `Waiting for: ${armedGesture()}…` : "Idle";
+}
+
+armTrialBtn.addEventListener("click", () => {
+  if (isArmed()) {
+    disarm();
+  } else {
+    armTrial(benchGestureSelect.value);
+  }
+  refreshBenchmarkPanel();
+});
+
+exportCsvBtn.addEventListener("click", () => downloadTextFile("chronoglow-gesture-trials.csv", exportTrialsCsv(), "text/csv"));
+exportJsonBtn.addEventListener("click", () => downloadTextFile("chronoglow-gesture-trials.json", exportTrialsJson()));
+exportSessionBtn.addEventListener("click", () =>
+  downloadTextFile("chronoglow-session-export.json", JSON.stringify(exportAgentLog(), null, 2))
+);
+clearTrialsBtn.addEventListener("click", () => {
+  clearTrials();
+  refreshBenchmarkPanel();
+});
+
+subscribeTrials(refreshBenchmarkPanel);
+setInterval(refreshBenchmarkPanel, 2000);
+refreshBenchmarkPanel();

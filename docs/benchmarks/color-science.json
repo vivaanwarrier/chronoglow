@@ -1,0 +1,215 @@
+{
+  "generatedAt": "2026-08-26T00:03:32.467Z",
+  "method": "colorEngine.js kelvinToRgb() (Tanner Helland RGB-space fit) vs. an independent reference: Kim et al. 2002 CCT->CIE-xy Planckian-locus approximation, converted through CIE XYZ -> linear sRGB -> gamma-encoded sRGB, normalized so max channel = 255.",
+  "overallMeanAbsErrorPer255": 2.472,
+  "worstCase": {
+    "kelvin": 2200,
+    "meanAbsErrorPer255": 4
+  },
+  "rows": [
+    {
+      "kelvin": 2000,
+      "engine": {
+        "r": 255,
+        "g": 137,
+        "b": 14
+      },
+      "reference": {
+        "r": 255,
+        "g": 139,
+        "b": 22
+      },
+      "deltaR": 0,
+      "deltaG": 2,
+      "deltaB": 8,
+      "meanAbsError": 3.3333333333333335
+    },
+    {
+      "kelvin": 2200,
+      "engine": {
+        "r": 255,
+        "g": 146,
+        "b": 39
+      },
+      "reference": {
+        "r": 255,
+        "g": 150,
+        "b": 47
+      },
+      "deltaR": 0,
+      "deltaG": 4,
+      "deltaB": 8,
+      "meanAbsError": 4
+    },
+    {
+      "kelvin": 2500,
+      "engine": {
+        "r": 255,
+        "g": 159,
+        "b": 70
+      },
+      "reference": {
+        "r": 255,
+        "g": 165,
+        "b": 74
+      },
+      "deltaR": 0,
+      "deltaG": 6,
+      "deltaB": 4,
+      "meanAbsError": 3.3333333333333335
+    },
+    {
+      "kelvin": 2700,
+      "engine": {
+        "r": 255,
+        "g": 167,
+        "b": 87
+      },
+      "reference": {
+        "r": 255,
+        "g": 173,
+        "b": 89
+      },
+      "deltaR": 0,
+      "deltaG": 6,
+      "deltaB": 2,
+      "meanAbsError": 2.6666666666666665
+    },
+    {
+      "kelvin": 3000,
+      "engine": {
+        "r": 255,
+        "g": 177,
+        "b": 110
+      },
+      "reference": {
+        "r": 255,
+        "g": 184,
+        "b": 109
+      },
+      "deltaR": 0,
+      "deltaG": 7,
+      "deltaB": 1,
+      "meanAbsError": 2.6666666666666665
+    },
+    {
+      "kelvin": 3200,
+      "engine": {
+        "r": 255,
+        "g": 184,
+        "b": 123
+      },
+      "reference": {
+        "r": 255,
+        "g": 190,
+        "b": 122
+      },
+      "deltaR": 0,
+      "deltaG": 6,
+      "deltaB": 1,
+      "meanAbsError": 2.3333333333333335
+    },
+    {
+      "kelvin": 4000,
+      "engine": {
+        "r": 255,
+        "g": 206,
+        "b": 166
+      },
+      "reference": {
+        "r": 255,
+        "g": 211,
+        "b": 165
+      },
+      "deltaR": 0,
+      "deltaG": 5,
+      "deltaB": 1,
+      "meanAbsError": 2
+    },
+    {
+      "kelvin": 4500,
+      "engine": {
+        "r": 255,
+        "g": 218,
+        "b": 187
+      },
+      "reference": {
+        "r": 255,
+        "g": 222,
+        "b": 188
+      },
+      "deltaR": 0,
+      "deltaG": 4,
+      "deltaB": 1,
+      "meanAbsError": 1.6666666666666667
+    },
+    {
+      "kelvin": 5000,
+      "engine": {
+        "r": 255,
+        "g": 228,
+        "b": 206
+      },
+      "reference": {
+        "r": 255,
+        "g": 230,
+        "b": 208
+      },
+      "deltaR": 0,
+      "deltaG": 2,
+      "deltaB": 2,
+      "meanAbsError": 1.3333333333333333
+    },
+    {
+      "kelvin": 5500,
+      "engine": {
+        "r": 255,
+        "g": 237,
+        "b": 222
+      },
+      "reference": {
+        "r": 255,
+        "g": 237,
+        "b": 225
+      },
+      "deltaR": 0,
+      "deltaG": 0,
+      "deltaB": 3,
+      "meanAbsError": 1
+    },
+    {
+      "kelvin": 6000,
+      "engine": {
+        "r": 255,
+        "g": 246,
+        "b": 237
+      },
+      "reference": {
+        "r": 255,
+        "g": 243,
+        "b": 241
+      },
+      "deltaR": 0,
+      "deltaG": 3,
+      "deltaB": 4,
+      "meanAbsError": 2.3333333333333335
+    },
+    {
+      "kelvin": 6500,
+      "engine": {
+        "r": 255,
+        "g": 254,
+        "b": 250
+      },
+      "reference": {
+        "r": 255,
+        "g": 249,
+        "b": 254
+      },
+      "deltaR": 0,
+      "deltaG": 5,
+      "deltaB": 4,
+      "meanAbsError": 3
+    }
+  ]
+}

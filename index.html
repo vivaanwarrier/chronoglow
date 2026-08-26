@@ -224,6 +224,31 @@
     <div id="agent-log" class="agent-log"></div>
   </div>
 
+  <div class="panel">
+    <h2>Benchmarking</h2>
+    <p style="color: var(--muted); font-size: 0.85rem; margin-top: -6px;">
+      Gesture accuracy: pick a gesture, click Arm, then perform it in front of
+      the camera within a couple seconds — the next classified pose/swipe is
+      recorded as one trial. Record ~30 trials per gesture (spec section 7);
+      re-run under a couple of lighting conditions for the robustness check.
+      Color-science correctness runs separately and needs no camera:
+      <code>node scripts/benchmark-color-science.mjs</code>.
+    </p>
+    <div class="sim-row">
+      <select id="bench-gesture" style="background:#0e0e14;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 10px;"></select>
+      <button id="bench-arm" type="button">Arm trial</button>
+      <span id="bench-status">Idle</span>
+      <button id="bench-clear" type="button">Clear trials</button>
+    </div>
+    <div id="bench-counts" style="margin-top: 10px; font-size: 0.88rem;"></div>
+    <div id="bench-latency" style="margin-top: 10px; font-size: 0.85rem; color: var(--muted);"></div>
+    <div class="sim-row" style="margin-top: 12px;">
+      <button id="bench-export-csv" type="button">Export trials (CSV)</button>
+      <button id="bench-export-json" type="button">Export trials (JSON)</button>
+      <button id="bench-export-session" type="button">Export full session (agent log + telemetry)</button>
+    </div>
+  </div>
+
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

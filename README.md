@@ -21,7 +21,7 @@ Phase 1 (software-only), in progress:
 - [x] Gesture → lighting action mapping — [src/gestureController.js](src/gestureController.js)
 - [x] Settings/calibration panel (bounded threshold tuning)
 - [x] `/api/agent` backend + the 3 agents — [api/agent.js](api/agent.js), [src/agents/](src/agents/) *(code complete; needs an `ANTHROPIC_API_KEY` to actually run — see below)*
-- [ ] Benchmarking suite
+- [x] Benchmarking suite — see [Benchmarking](#benchmarking) below
 
 See [DESIGN.md](DESIGN.md) for the full architecture, agent definitions, and
 Phase 2 hardware roadmap.
@@ -112,6 +112,26 @@ Anthropic's servers and comes back as a real, cleanly-handled
 when the endpoint is unreachable or misconfigured. **Not yet verified: an
 actual agent decision with a real key** — that needs you to run `npm run
 dev:full` with `ANTHROPIC_API_KEY` set.
+
+## Benchmarking
+
+Per DESIGN.md section 5 / spec section 7:
+
+| Check | How | Status |
+|---|---|---|
+| Color-science correctness | `node scripts/benchmark-color-science.mjs` — compares `kelvinToRgb()` against an independent CIE-derived reference (Kim et al. 2002 CCT→xy, not the same method as our Tanner Helland fit) | **Run — see [docs/benchmarks/color-science.json](docs/benchmarks/color-science.csv)**: mean error 2.47/255 (~1%) across 12 test temperatures, worst case 4.0/255 at 2200K |
+| Gesture recognition accuracy | In-app Benchmarking panel: arm a gesture, perform it, trial is logged; confusion matrix + precision/recall computed live; export CSV/JSON | Tooling built and unit-tested (`node scripts/test-benchmark.mjs`); needs a real camera + hand to collect the ~30-trials-per-gesture data — **run this yourself** |
+| Latency | Every classified frame logs `latencyMs`; the Benchmarking panel shows avg/p95/worst | Instrumented; needs the camera running to produce real numbers — **run this yourself** |
+| Robustness (lighting) | Re-run the gesture-accuracy recorder under 2-3 lighting conditions, compare exports | Same tooling as above — **run this yourself** |
+| Agent decision quality | "Export full session" button dumps the agent decision log (action + stated reason per call) for manual review | Logging built; needs `ANTHROPIC_API_KEY` to generate real agent decisions to review — **run this yourself** |
+
+Unit tests (pure logic, no camera/API key needed):
+
+```bash
+node scripts/test-gesture-classifier.mjs   # 9/9 passing
+node scripts/test-benchmark.mjs             # 15/15 passing
+node scripts/test-agent-endpoint.mjs        # smoke-tests api/agent.js (no real key needed)
+```
 
 ## License
 
