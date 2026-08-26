@@ -61,19 +61,26 @@ See spec section 7 for the full plan. Methodology and status per check:
 | **Gesture recognition accuracy** | In-app Benchmarking panel: arm a gesture, perform it in front of the camera, the next classified pose/swipe is logged as a trial (predicted vs. intended). Confusion matrix and per-gesture precision/recall computed live; export to CSV/JSON. Target ~30 trials/gesture per spec. | Tooling built (`src/benchmark.js`) and unit-tested against synthetic trials (`node scripts/test-benchmark.mjs`, 15/15 passing) — the confusion-matrix math is verified, but real trial data requires a live camera and a hand, which this build environment doesn't have. **Not yet run with real data.** |
 | **Latency** | Every classified frame logs `latencyMs` (detection call to classification result) to the telemetry log; the Benchmarking panel reports avg/p95/worst. | Instrumented end-to-end (`src/handTracking.js` → `src/telemetry.js`) but has no samples without a live camera. **Not yet run with real data.** |
 | **Robustness (lighting)** | Re-run the gesture-accuracy recorder under 2-3 lighting conditions; compare per-gesture accuracy deltas across exports. | Same tooling as accuracy above. **Not yet run.** |
-| **Agent decision quality** | Every agent call logs its action(s) and stated reason (`src/agents/orchestrator.js`); "Export full session" dumps this log for manual review (~20 Coach, ~20 Calibration samples per spec). | Logging built and exercised structurally (see section below), but producing real decisions to review requires `ANTHROPIC_API_KEY`, which this build environment doesn't have. **Not yet run with real data.** |
+| **Agent decision quality** | Every agent call logs its action(s) and stated reason (`src/agents/orchestrator.js`); "Export full session" dumps this log for manual review (~20 Coach, ~20 Calibration samples per spec). | **Run (small sample).** All 3 agents tested live via `node scripts/test-agent-real.mjs` against realistic scenarios; reviewed and rated in [docs/benchmarks/agent-decisions.md](docs/benchmarks/agent-decisions.md). All 3 decisions were sensible -- notably, the Calibration Agent correctly identified a deliberately-synthetic classification log as implausible and declined to tune against it rather than overfitting to noise. This is a 1-per-agent smoke sample, not the full ~20-per-agent review the spec describes -- that still needs a real session. |
 
-**What was verified without a camera or API key:** `api/agent.js`'s Anthropic
-SDK call shape is correct end-to-end — a syntactically valid but invalid API
-key reaches Anthropic's servers for real and comes back as a cleanly-handled
-`AuthenticationError` (`node scripts/test-agent-endpoint.mjs`), and the
-MediaPipe HandLandmarker model loads and runs successfully in-browser
-(confirmed via its own console output) even though this environment's
-browser sandbox blocks camera access, so no landmarks are ever produced to
-classify. The `gestureClassifier.js` state machine itself (fist / open palm
-/ pinch / swipe left-right / hold-to-reset, plus the swipe-cooldown bug
-described in the repo's commit history) is fully verified against synthetic
-landmark sequences (`node scripts/test-gesture-classifier.mjs`, 9/9 passing).
+**What's been verified end-to-end:** all 3 agents have run for real against
+a live `ANTHROPIC_API_KEY` and produced sensible, correctly-reasoned
+decisions (see the table above and
+[docs/benchmarks/agent-decisions.md](docs/benchmarks/agent-decisions.md)).
+Before a key was available, `api/agent.js`'s Anthropic SDK call shape was
+already confirmed correct end-to-end — a syntactically valid but invalid
+API key reaches Anthropic's servers for real and comes back as a
+cleanly-handled `AuthenticationError` (`node scripts/test-agent-endpoint.mjs`).
+
+**What's still not verified with a real camera:** the MediaPipe
+HandLandmarker model loads and runs successfully in-browser (confirmed via
+its own console output), but this build environment's browser sandbox
+blocks camera access, so no real landmarks have been classified yet. The
+`gestureClassifier.js` state machine itself (fist / open palm / pinch /
+swipe left-right / hold-to-reset, plus the swipe-cooldown bug described in
+the repo's commit history) is fully verified against synthetic landmark
+sequences (`node scripts/test-gesture-classifier.mjs`, 9/9 passing) --
+real-camera testing is the one gap that needs you, not more code.
 
 ## 6. Phase 2 hardware roadmap
 

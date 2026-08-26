@@ -123,7 +123,7 @@ Per DESIGN.md section 5 / spec section 7:
 | Gesture recognition accuracy | In-app Benchmarking panel: arm a gesture, perform it, trial is logged; confusion matrix + precision/recall computed live; export CSV/JSON | Tooling built and unit-tested (`node scripts/test-benchmark.mjs`); needs a real camera + hand to collect the ~30-trials-per-gesture data — **run this yourself** |
 | Latency | Every classified frame logs `latencyMs`; the Benchmarking panel shows avg/p95/worst | Instrumented; needs the camera running to produce real numbers — **run this yourself** |
 | Robustness (lighting) | Re-run the gesture-accuracy recorder under 2-3 lighting conditions, compare exports | Same tooling as above — **run this yourself** |
-| Agent decision quality | "Export full session" button dumps the agent decision log (action + stated reason per call) for manual review | Logging built; needs `ANTHROPIC_API_KEY` to generate real agent decisions to review — **run this yourself** |
+| Agent decision quality | "Export full session" button dumps the agent decision log (action + stated reason per call) for manual review | **Run (small sample)** — all 3 agents tested live, decisions reviewed and rated sensible: [docs/benchmarks/agent-decisions.md](docs/benchmarks/agent-decisions.md). Full ~20-sample review still needs a real session — **run that yourself** |
 
 Unit tests (pure logic, no camera/API key needed):
 

@@ -1,0 +1,46 @@
+
+=== Coach -- long cool override late in the evening (should propose a warm-down) ===
+status=200 elapsed=21530ms
+{
+  "agentType": "coach",
+  "actions": [
+    {
+      "tool": "propose_lighting_change",
+      "input": {
+        "colorTempK": 4200,
+        "brightness": 0.65,
+        "reason": "Lights have been at bright daylight-white (6200K, 100%) for about 4.5 hours, and it's now 4:30am. Easing to a softer, warmer setting can reduce melatonin suppression and make it easier to get back to sleep — or to wake up gently if you're up for the day."
+      }
+    }
+  ],
+  "reasoning": "**Assessment:**\n\n- **Override duration:** started 2026-08-25T23:57Z, still active — roughly **4h 32m**, well past the 15-minute threshold.\n- **Fit for time of day:** it's **04:30**, deep in the biological night. The lights are at **6200K at 100% brightness** — near-daylight, maximally melatonin-suppressive. This is the worst-fit combination for this hour.\n- The override jumped from a reasonable auto setting (3200K / 0.55), so this is a sustained departure, not a brief task-lighting blip.\n\nBoth conditions for a suggestion are met, so I'll surface a gentle nudge rather than a jump to full night-mode."
+}
+
+=== Calibration -- repeated fist/open_palm confusion in low light (should widen a threshold) ===
+status=200 elapsed=21140ms
+{
+  "agentType": "calibration",
+  "actions": [],
+  "reasoning": "## Decision: no threshold change\n\nI'm not making an adjustment, because this log doesn't contain trustworthy evidence of a recognition problem.\n\n**Why the data looks synthetic/stuck rather than real:**\n\n1. **Zero variance in confidence** — all 12 entries read exactly `0.42`, across two *different* poses (`fist` and `open_palm`). Real vision confidence scores jitter frame to frame, and two structurally different hand poses landing on an identical score is not physically plausible.\n2. **Zero variance in latency** — every entry is exactly `38 ms`. Real inference latency varies with load.\n3. **Perfectly periodic timestamps** — entries are spaced at exactly 1000 ms, with no drift. Genuine capture is irregular.\n4. **A repeating pattern** — the sequence cycles `fist, open_palm, open_palm` four times without deviation.\n5. **No additional history** — I requested 40 entries and got back the same 12, so there's no independent window to corroborate against.\n\n**Why I won't \"fix\" the `event: null` entries:**\n\nThe tempting read is that every pose failed to fire an event, so the thresholds must be too strict — e.g. loosen `fistMaxDistance` upward or `openPalmMinDistance` downward. But that inference only holds if the poses were actually detected at those distances. A frozen or placeholder feed produces exactly the same signature: constant pose labels, constant confidence, and no events. Tuning against it would mean loosening real thresholds to compensate for a sensor that isn't reporting, which would make recognition *worse* (more false positives) once the feed recovers — and the drift would be invisible, since the log would keep showing the same static values.\n\nThere's also no data here on `pinchMaxDistance`, `swipeVelocityThreshold`, or `holdOpenPalmMs` — no pinch or swipe events appear at all — so any change to those would be unfounded.\n\n**Recommended next step (outside my scope):** this looks like an upstream capture issue, not a calibration issue. Worth checking whether the hand-tracking pipeline is actually producing live frames — a frozen frame buffer, a disconnected camera, or a mock/fixture data source left enabled would all produce this exact log. Once a log with genuine frame-to-frame variation is available, I can look for real patterns — particularly whether `fist` needs an unusually tight pose to register — and make a targeted 5–10% adjustment then."
+}
+
+=== Health -- hand lost for 40s in manual mode (should revert + notify) ===
+status=200 elapsed=12388ms
+{
+  "agentType": "health",
+  "actions": [
+    {
+      "tool": "revert_to_auto_curve",
+      "input": {
+        "reason": "Gesture pipeline stalled: 0 fps, 0 avg confidence, no hand detected while in manual mode — override was unrecoverable."
+      }
+    },
+    {
+      "tool": "notify_user",
+      "input": {
+        "message": "Gesture control stopped responding (camera feed at 0 fps, no hand detected), so your lights were locked at a manual setting with no way to adjust them. I've switched back to the automatic circadian curve. Once the camera feed recovers, you can take manual control again."
+      }
+    }
+  ],
+  "reasoning": "Telemetry confirms a stalled pipeline: 0 fps, 0 ms latency, zero confidence, and no hand detected — while the lights are locked in **manual** mode at 90% brightness / 5800K. Even without a reported camera error, a pipeline producing no frames at all means gesture input cannot be trusted, and the user has no working way to adjust a bright, high-temp setting that won't advance with the circadian curve. That's a stuck override, so I'm falling back."
+}
