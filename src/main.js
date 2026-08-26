@@ -1,4 +1,4 @@
-import { getCircadianTarget } from "./colorEngine.js";
+import { getCircadianTarget, kelvinToRgb } from "./colorEngine.js";
 import { getState, setState, subscribe } from "./state.js";
 import { createRenderer } from "./renderer.js";
 import { createHandTracker } from "./handTracking.js";
@@ -27,6 +27,16 @@ import {
   exportTrialsJson,
   downloadTextFile,
 } from "./benchmark.js";
+
+const toastContainer = document.getElementById("toast-container");
+
+function showToast(text) {
+  const toast = document.createElement("div");
+  toast.className = "toast";
+  toast.textContent = text;
+  toastContainer.appendChild(toast);
+  setTimeout(() => toast.remove(), 2600);
+}
 
 const canvas = document.getElementById("led-strip");
 const renderer = createRenderer(canvas);
@@ -76,11 +86,21 @@ function tickAuto() {
   }
 }
 
+const modeBadge = document.getElementById("mode-badge");
+
 subscribe((s) => {
   renderer.setTarget(s.colorTempK, s.brightness);
   hudTemp.textContent = `${s.colorTempK}K`;
   hudBrightness.textContent = `${Math.round(s.brightness * 100)}%`;
   hudMode.textContent = s.mode;
+  modeBadge.dataset.mode = s.mode;
+
+  const rgb = kelvinToRgb(s.colorTempK);
+  const b = s.brightness;
+  document.documentElement.style.setProperty(
+    "--glow-color",
+    `${Math.round(rgb.r * b)}, ${Math.round(rgb.g * b)}, ${Math.round(rgb.b * b)}`
+  );
 });
 
 simToggle.addEventListener("change", () => {
@@ -101,6 +121,7 @@ setInterval(tickAuto, simToggle.checked ? 200 : 5000);
 
 const cameraToggleBtn = document.getElementById("camera-toggle");
 const cameraStatusEl = document.getElementById("camera-status");
+const cameraStatusLineEl = document.getElementById("camera-status-line");
 const cameraErrorEl = document.getElementById("camera-error");
 const videoEl = document.getElementById("camera-video");
 const poseLabelEl = document.getElementById("pose-label");
@@ -120,9 +141,25 @@ const POSE_LABELS = {
   pinch: "Pinch (brightness adjust)",
 };
 
+const GESTURE_TOASTS = {
+  fist: "✊ Lights off",
+  open_palm: "🖐️ Lights on",
+};
+
 function handleFrame(frame) {
   poseLabelEl.textContent = POSE_LABELS[frame.pose] ?? frame.pose;
   applyGestureFrame(frame);
+
+  if (frame.poseChanged && GESTURE_TOASTS[frame.pose]) {
+    showToast(GESTURE_TOASTS[frame.pose]);
+  }
+  if (frame.event?.type === "swipe") {
+    // gestureController.js: swipe right lowers colorTempK (warmer), swipe left raises it (cooler)
+    showToast(frame.event.direction === "left" ? "👈 Cooler" : "👉 Warmer");
+  }
+  if (frame.event?.type === "hold_open_palm") {
+    showToast("🔄 Back to auto");
+  }
 
   if (isArmed()) {
     let predicted = null;
@@ -143,12 +180,14 @@ async function toggleCamera() {
     cameraToggleBtn.textContent = "Enable camera";
     cameraStatusEl.textContent = "Off";
     poseLabelEl.textContent = "—";
+    cameraStatusLineEl.dataset.live = "false";
     return;
   }
 
   cameraToggleBtn.disabled = true;
   cameraStatusEl.textContent = "Starting…";
   cameraErrorEl.hidden = true;
+  cameraStatusLineEl.dataset.live = "false";
 
   tracker = createHandTracker({
     videoEl,
@@ -157,6 +196,7 @@ async function toggleCamera() {
       cameraErrorEl.hidden = false;
       cameraErrorEl.textContent = `Camera/model error: ${err?.message || err}`;
       cameraStatusEl.textContent = "Error";
+      cameraStatusLineEl.dataset.live = "error";
       cameraToggleBtn.disabled = false;
       cameraToggleBtn.textContent = "Enable camera";
     },
@@ -169,6 +209,7 @@ async function toggleCamera() {
     cameraOn = true;
     cameraToggleBtn.textContent = "Disable camera";
     cameraStatusEl.textContent = "Live";
+    cameraStatusLineEl.dataset.live = "true";
   } else {
     tracker = null;
     cameraToggleBtn.textContent = "Enable camera";
@@ -212,16 +253,36 @@ const resetThresholdsBtn = document.getElementById("reset-thresholds");
 const bounds = getThresholdBounds();
 const sliderRefs = {};
 
+const THRESHOLDS_STORAGE_KEY = "chronoglow-thresholds";
+
+function saveThresholdsToStorage() {
+  try {
+    localStorage.setItem(THRESHOLDS_STORAGE_KEY, JSON.stringify(getThresholds()));
+  } catch {
+    // localStorage unavailable (private mode, etc.) -- silently skip persistence
+  }
+}
+
+function loadThresholdsFromStorage() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(THRESHOLDS_STORAGE_KEY) ?? "null");
+    if (saved && typeof saved === "object") updateThresholds(saved);
+  } catch {
+    // ignore malformed/missing storage
+  }
+}
+
+loadThresholdsFromStorage();
+
 function buildCalibrationForm() {
   const current = getThresholds();
   for (const [key, meta] of Object.entries(THRESHOLD_META)) {
     const [min, max] = bounds[key];
     const row = document.createElement("div");
-    row.className = "sim-row";
+    row.className = "threshold-row";
 
     const label = document.createElement("label");
     label.textContent = meta.label;
-    label.style.minWidth = "220px";
     label.htmlFor = `threshold-${key}`;
 
     const slider = document.createElement("input");
@@ -234,15 +295,14 @@ function buildCalibrationForm() {
 
     const valueLabel = document.createElement("span");
     valueLabel.id = `threshold-${key}-value`;
+    valueLabel.className = "val";
     valueLabel.textContent = String(current[key]);
-    valueLabel.style.minWidth = "56px";
-    valueLabel.style.display = "inline-block";
-    valueLabel.style.color = "var(--accent)";
 
     slider.addEventListener("input", () => {
       const value = Number(slider.value);
       valueLabel.textContent = String(value);
       updateThresholds({ [key]: value });
+      saveThresholdsToStorage();
     });
 
     row.append(label, slider, valueLabel);
@@ -259,6 +319,7 @@ resetThresholdsBtn.addEventListener("click", () => {
       sliderRefs[key].valueLabel.textContent = String(value);
     }
   }
+  saveThresholdsToStorage();
 });
 
 buildCalibrationForm();
@@ -318,11 +379,15 @@ runCoachBtn.addEventListener("click", () => runAndRefresh(orchestrator.runCoach)
 runCalibrationBtn.addEventListener("click", () => runAndRefresh(orchestrator.runCalibration));
 runHealthBtn.addEventListener("click", () => runAndRefresh(orchestrator.runHealth));
 
+const AGENT_ICONS = { coach: "🌙", calibration: "🎛️", health: "🛟", system: "⚙️" };
+
 subscribeAgentLog((log) => {
   agentLogEl.innerHTML = "";
   for (const entry of log.slice(-25).reverse()) {
     const row = document.createElement("div");
     row.className = "agent-log-row";
+    row.dataset.agent = entry.agentType;
+
     const time = new Date(entry.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     const actionsText = entry.actions?.length
       ? entry.actions.map((a) => a.tool).join(", ")
@@ -331,15 +396,35 @@ subscribeAgentLog((log) => {
         : entry.disabled
           ? "disabled"
           : "no action";
-    row.textContent = `[${time}] ${entry.agentType}: ${actionsText}${entry.reasoning ? ` — ${entry.reasoning}` : ""}`;
+
+    const meta = document.createElement("span");
+    meta.className = "meta";
+    meta.textContent = time;
+
+    const body = document.createElement("span");
+    body.className = "body";
+    const strong = document.createElement("strong");
+    strong.textContent = `${AGENT_ICONS[entry.agentType] ?? ""} ${entry.agentType}`;
+    body.appendChild(strong);
+    body.append(`: ${actionsText}`);
+    if (entry.reasoning) {
+      const reason = document.createElement("span");
+      reason.className = "reason";
+      reason.textContent = entry.reasoning;
+      body.appendChild(reason);
+    }
+
+    row.append(meta, body);
     agentLogEl.appendChild(row);
   }
 
   if (orchestrator.isDisabled()) {
-    agentStatusEl.textContent = "Disabled (see log)";
+    agentStatusEl.textContent = "Disabled";
+    agentStatusEl.dataset.disabled = "true";
     setRunButtonsDisabled(true);
   } else {
     agentStatusEl.textContent = "Enabled";
+    agentStatusEl.dataset.disabled = "false";
   }
 });
 
@@ -372,9 +457,20 @@ function refreshBenchmarkPanel() {
     const n = trials.filter((t) => t.intended === g).length;
     const precision = pr[g]?.precision;
     const recall = pr[g]?.recall;
-    const row = document.createElement("div");
-    row.textContent = `${g}: ${n} trials${precision !== null && precision !== undefined ? ` — precision ${precision}, recall ${recall}` : ""}`;
-    benchCountsEl.appendChild(row);
+    const item = document.createElement("div");
+    item.className = "bench-count-item";
+    const g1 = document.createElement("span");
+    g1.className = "g";
+    g1.textContent = g;
+    item.appendChild(g1);
+    item.append(`: ${n} trials`);
+    if (precision !== null && precision !== undefined) {
+      const pr1 = document.createElement("span");
+      pr1.className = "pr";
+      pr1.textContent = `precision ${precision} · recall ${recall}`;
+      item.appendChild(pr1);
+    }
+    benchCountsEl.appendChild(item);
   }
 
   const latency = computeLatencyStats();

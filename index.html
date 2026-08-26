@@ -3,251 +3,586 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ChronoGlow</title>
+  <title>ChronoGlow — gesture-controlled circadian lighting</title>
+  <meta name="description" content="A circadian lighting system you control with hand gestures, coached and supervised by AI agents." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='84'%3E%F0%9F%92%A1%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <style>
     :root {
       color-scheme: dark;
-      --bg: #08080c;
-      --panel: #131319;
-      --border: #2a2a35;
-      --text: #e8e8ee;
-      --muted: #8a8a99;
+      --bg: #07070b;
+      --bg-glow-1: #1a1030;
+      --bg-glow-2: #0a1a2e;
+      --panel: rgba(255, 255, 255, 0.035);
+      --panel-solid: #121218;
+      --panel-hover: rgba(255, 255, 255, 0.055);
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f2f2f6;
+      --muted: #94949f;
+      --muted-2: #6b6b76;
       --accent: #7dd3fc;
+      --accent-strong: #38bdf8;
+      --warm: #fbbf24;
+      --success: #4ade80;
+      --danger: #f87171;
+      --glow-color: 125, 211, 252;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 9px;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     }
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     body {
       margin: 0;
       min-height: 100vh;
-      background: var(--bg);
+      background:
+        radial-gradient(60vw 40vh at 15% -5%, rgba(88, 45, 158, 0.25), transparent 60%),
+        radial-gradient(50vw 40vh at 90% 10%, rgba(14, 87, 138, 0.22), transparent 60%),
+        var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 32px 16px 64px;
-      gap: 24px;
+      padding: 28px 16px 64px;
     }
-    header { text-align: center; }
-    h1 { margin: 0 0 4px; font-size: 1.6rem; letter-spacing: 0.02em; }
-    .tagline { margin: 0; color: var(--muted); font-size: 0.9rem; }
 
-    .strip-wrap {
-      width: min(900px, 92vw);
+    .page {
+      width: min(980px, 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    /* ---------- Header ---------- */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+      padding: 4px 2px 8px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-size: 1.4rem;
+      background: linear-gradient(145deg, rgba(125,211,252,0.22), rgba(251,191,36,0.16));
+      border: 1px solid var(--border-strong);
+    }
+    .brand h1 { margin: 0; font-size: 1.32rem; font-weight: 800; letter-spacing: -0.01em; }
+    .brand .tagline { margin: 1px 0 0; color: var(--muted); font-size: 0.82rem; }
+
+    .mode-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px 7px 10px;
+      border-radius: 999px;
       background: var(--panel);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 20px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .mode-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px 1px var(--accent); transition: background 0.3s, box-shadow 0.3s; }
+    .mode-badge[data-mode="manual"] .mode-dot { background: var(--warm); box-shadow: 0 0 8px 1px var(--warm); }
+
+    /* ---------- Cards ---------- */
+    .card {
+      background: var(--panel);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .card-title { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 1rem; font-weight: 700; }
+    .card-title .icon { font-size: 1.05rem; }
+    .card-sub { margin: 3px 0 0; color: var(--muted); font-size: 0.85rem; line-height: 1.5; }
+
+    /* ---------- Hero: LED strip ---------- */
+    .hero {
+      position: relative;
+      overflow: hidden;
+    }
+    .strip-stage {
+      position: relative;
+      border-radius: var(--radius-md);
+      padding: 18px;
+      background: #050508;
+      border: 1px solid var(--border);
     }
     canvas#led-strip {
       width: 100%;
-      height: 140px;
+      height: 130px;
       display: block;
       border-radius: 10px;
+      position: relative;
+      z-index: 1;
+    }
+    .strip-glow {
+      position: absolute;
+      left: 6%;
+      right: 6%;
+      bottom: -28px;
+      height: 56px;
+      border-radius: 50%;
+      background: rgb(var(--glow-color));
+      filter: blur(28px);
+      opacity: 0.55;
+      z-index: 0;
+      transition: background 0.4s ease;
+      pointer-events: none;
     }
 
-    .hud {
-      display: flex;
-      flex-wrap: wrap;
+    .hero-readout {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
       gap: 12px;
-      margin-top: 16px;
-      justify-content: center;
+      margin-top: 18px;
     }
-    .stat {
-      background: #0e0e14;
+    .readout {
+      background: rgba(255,255,255,0.02);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 16px;
-      min-width: 100px;
-      text-align: center;
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
     }
-    .stat .label { display: block; font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
-    .stat .value { display: block; font-size: 1.15rem; font-weight: 600; margin-top: 2px; }
+    .readout .label { display: block; font-size: 0.68rem; color: var(--muted-2); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; }
+    .readout .value { display: block; font-size: 1.35rem; font-weight: 700; margin-top: 3px; letter-spacing: -0.01em; }
+    .readout.primary .value { color: var(--accent); }
 
-    .panel {
-      width: min(900px, 92vw);
-      background: var(--panel);
+    /* ---------- Time simulator ---------- */
+    .sim-control {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .sim-toggle-wrap { display: flex; align-items: center; gap: 9px; font-size: 0.88rem; font-weight: 500; }
+    .switch { position: relative; width: 38px; height: 22px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .switch-track {
+      position: absolute; inset: 0; background: rgba(255,255,255,0.12);
+      border-radius: 999px; cursor: pointer; transition: background 0.2s;
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 20px;
     }
-    .panel h2 { margin: 0 0 12px; font-size: 1rem; color: var(--muted); font-weight: 600; }
-    .sim-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
-    .sim-row:last-child { margin-bottom: 0; }
-    .sim-row input[type="range"] { flex: 1; min-width: 200px; accent-color: var(--accent); }
-    label { font-size: 0.9rem; }
-    #sim-label { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 48px; display: inline-block; }
+    .switch-track::before {
+      content: ""; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px;
+      background: #fff; border-radius: 50%; transition: transform 0.2s;
+    }
+    .switch input:checked + .switch-track { background: var(--accent-strong); }
+    .switch input:checked + .switch-track::before { transform: translateX(16px); }
 
-    .camera-layout { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+    .slider-row { flex: 1; min-width: 220px; display: flex; align-items: center; gap: 10px; }
+    .slider-row span:first-child, .slider-row span:last-child { font-size: 1rem; opacity: 0.8; }
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent-strong);
+      height: 4px;
+    }
+    #sim-label { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; min-width: 46px; display: inline-block; text-align: right; font-size: 0.9rem; }
+
+    /* ---------- Gesture control ---------- */
+    .gesture-layout { display: grid; grid-template-columns: 220px 1fr; gap: 20px; }
+    @media (max-width: 620px) { .gesture-layout { grid-template-columns: 1fr; } }
+
     .camera-preview {
-      width: 240px;
-      height: 180px;
+      width: 100%;
+      aspect-ratio: 4 / 3;
       background: #000;
-      border-radius: 10px;
+      border-radius: var(--radius-md);
       overflow: hidden;
       border: 1px solid var(--border);
-      flex-shrink: 0;
       position: relative;
     }
-    .camera-preview video {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      transform: scaleX(-1);
+    .camera-preview video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+    .camera-preview .placeholder {
+      position: absolute; inset: 0; display: grid; place-items: center;
+      color: var(--muted-2); font-size: 2rem;
     }
-    .camera-controls { flex: 1; min-width: 240px; }
-    button {
-      background: #1c1c26;
+
+    .btn {
+      background: var(--panel-solid);
       color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 9px 16px;
+      font-size: 0.87rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      transition: border-color 0.15s, background 0.15s, transform 0.1s;
+      white-space: nowrap;
+    }
+    .btn:hover { border-color: var(--accent); background: var(--panel-hover); }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.45; cursor: default; transform: none; }
+    .btn-primary { background: linear-gradient(145deg, var(--accent-strong), #0ea5e9); border-color: transparent; color: #04141c; }
+    .btn-primary:hover { filter: brightness(1.08); border-color: transparent; }
+    .btn-block { width: 100%; }
+    .btn-sm { padding: 5px 12px; font-size: 0.78rem; }
+    .btn-ghost { background: transparent; }
+
+    .status-line { display: flex; align-items: center; gap: 8px; margin: 14px 0 10px; font-size: 0.95rem; }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted-2); }
+    .status-line[data-live="true"] .status-dot { background: var(--success); box-shadow: 0 0 6px 1px var(--success); }
+    .status-line[data-live="error"] .status-dot { background: var(--danger); box-shadow: 0 0 6px 1px var(--danger); }
+    #pose-label { font-weight: 700; }
+
+    .telemetry-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .chip {
+      background: rgba(255,255,255,0.02);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 8px 16px;
-      font-size: 0.9rem;
-      cursor: pointer;
+      padding: 6px 11px;
+      font-size: 0.78rem;
+      color: var(--muted);
     }
-    button:hover { border-color: var(--accent); }
-    button:disabled { opacity: 0.5; cursor: default; }
-    .pose-label { font-size: 1.1rem; font-weight: 600; margin: 12px 0 8px; }
-    .camera-error {
-      color: #fca5a5;
-      background: #2a1414;
-      border: 1px solid #5c2323;
-      border-radius: 8px;
-      padding: 8px 12px;
-      font-size: 0.85rem;
-      margin-top: 8px;
-    }
-    .telemetry-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
-    .telemetry-row .stat { min-width: 80px; padding: 6px 12px; }
-    .telemetry-row .stat .value { font-size: 0.95rem; }
+    .chip .value { color: var(--text); font-weight: 600; margin-left: 4px; }
 
-    .agent-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .camera-error {
+      color: #fecaca;
+      background: rgba(248, 113, 113, 0.1);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      border-radius: var(--radius-sm);
+      padding: 9px 13px;
+      font-size: 0.83rem;
+      margin-top: 10px;
+    }
+
+    /* ---------- Gesture guide ---------- */
+    .gesture-guide {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+    }
+    .gesture-card {
+      background: rgba(255,255,255,0.02);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 12px 13px;
+      text-align: center;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .gesture-card:hover { border-color: var(--border-strong); background: rgba(255,255,255,0.035); }
+    .gesture-card .emoji { font-size: 1.7rem; display: block; margin-bottom: 6px; }
+    .gesture-card .name { font-weight: 700; font-size: 0.85rem; }
+    .gesture-card .action { color: var(--muted); font-size: 0.74rem; margin-top: 3px; line-height: 1.35; }
+
+    /* ---------- Agents ---------- */
+    .agent-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .agent-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 0.76rem; font-weight: 700; padding: 3px 10px;
+      border-radius: 999px; background: rgba(74, 222, 128, 0.12); color: var(--success);
+      border: 1px solid rgba(74, 222, 128, 0.3);
+    }
+    #agent-status[data-disabled="true"] { background: rgba(248, 113, 113, 0.12); color: var(--danger); border-color: rgba(248, 113, 113, 0.3); }
+
     .banner {
-      border-radius: 8px;
-      padding: 10px 14px;
-      font-size: 0.88rem;
+      border-radius: var(--radius-sm);
+      padding: 12px 16px;
+      font-size: 0.87rem;
       margin-bottom: 10px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 14px;
       flex-wrap: wrap;
+      line-height: 1.4;
+      animation: slide-in 0.25s ease;
     }
-    .banner-proposal { background: #14202a; border: 1px solid #234b63; color: #bfe3fb; }
-    .banner-notify { background: #1a2414; border: 1px solid #3a5c23; color: #c9f5ac; }
-    .banner button { padding: 4px 12px; font-size: 0.8rem; }
+    @keyframes slide-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+    .banner-proposal { background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.3); }
+    .banner-notify { background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.3); }
+    .banner .btn { flex-shrink: 0; }
+    .banner[hidden] { display: none; }
+
     .agent-log {
-      max-height: 220px;
+      max-height: 260px;
       overflow-y: auto;
-      background: #0e0e14;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 12px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.78rem;
-      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
     }
-    .agent-log-row { padding: 3px 0; border-bottom: 1px solid #1c1c26; }
-    .agent-log-row:last-child { border-bottom: none; }
+    .agent-log:empty::after { content: "No agent activity yet."; color: var(--muted-2); font-size: 0.85rem; }
+    .agent-log-row {
+      display: flex;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 9px;
+      background: rgba(255,255,255,0.02);
+      border-left: 3px solid var(--border-strong);
+      font-size: 0.82rem;
+      line-height: 1.45;
+    }
+    .agent-log-row[data-agent="coach"] { border-left-color: var(--accent); }
+    .agent-log-row[data-agent="calibration"] { border-left-color: var(--warm); }
+    .agent-log-row[data-agent="health"] { border-left-color: var(--danger); }
+    .agent-log-row .meta { color: var(--muted-2); font-family: var(--font-mono); font-size: 0.72rem; flex-shrink: 0; padding-top: 1px; }
+    .agent-log-row .body strong { text-transform: capitalize; }
+    .agent-log-row .reason { color: var(--muted); display: block; margin-top: 2px; }
+
+    /* ---------- Advanced (details) ---------- */
+    details.card { padding: 0; overflow: hidden; }
+    details.card summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    details.card summary::-webkit-details-marker { display: none; }
+    details.card summary .chev { transition: transform 0.2s; color: var(--muted); font-size: 0.8rem; }
+    details[open].card summary .chev { transform: rotate(90deg); }
+    details.card .details-body { padding: 0 24px 22px; }
+    details.card summary:hover .card-title { color: var(--accent); }
+
+    .threshold-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+    .threshold-row:last-child { margin-bottom: 0; }
+    .threshold-row label { font-size: 0.85rem; min-width: 200px; color: var(--muted); }
+    .threshold-row input[type="range"] { flex: 1; min-width: 140px; }
+    .threshold-row .val { min-width: 52px; text-align: right; color: var(--accent); font-weight: 600; font-size: 0.85rem; font-family: var(--font-mono); }
+
+    select {
+      background: var(--panel-solid);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      font-family: inherit;
+    }
+    code { font-family: var(--font-mono); background: rgba(255,255,255,0.06); padding: 1px 6px; border-radius: 5px; font-size: 0.85em; }
+
+    .bench-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 12px; }
+    .bench-count-item { background: rgba(255,255,255,0.02); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 0.8rem; }
+    .bench-count-item .g { font-weight: 700; text-transform: capitalize; }
+    .bench-count-item .pr { color: var(--muted); display: block; font-size: 0.72rem; margin-top: 2px; }
+
+    /* ---------- Footer ---------- */
+    footer {
+      text-align: center;
+      color: var(--muted-2);
+      font-size: 0.78rem;
+      padding-top: 8px;
+      line-height: 1.7;
+    }
+    footer a { color: var(--muted); }
+
+    /* ---------- Toasts ---------- */
+    #toast-container {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 100;
+      pointer-events: none;
+      width: min(360px, 92vw);
+    }
+    .toast {
+      background: rgba(18, 18, 24, 0.92);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      padding: 10px 18px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-align: center;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+      animation: toast-in 0.25s ease, toast-out 0.3s ease 2.2s forwards;
+    }
+    @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes toast-out { to { opacity: 0; transform: translateY(-6px); } }
   </style>
 </head>
 <body>
-  <header>
-    <h1>ChronoGlow</h1>
-    <p class="tagline">Simulated circadian LED strip — Phase 1 (software only)</p>
-  </header>
-
-  <div class="strip-wrap">
-    <canvas id="led-strip"></canvas>
-    <div class="hud">
-      <div class="stat"><span class="label">Color temp</span><span class="value" id="hud-temp">—</span></div>
-      <div class="stat"><span class="label">Brightness</span><span class="value" id="hud-brightness">—</span></div>
-      <div class="stat"><span class="label">Mode</span><span class="value" id="hud-mode">—</span></div>
-      <div class="stat"><span class="label">Clock</span><span class="value" id="hud-clock">—</span></div>
-    </div>
-  </div>
-
-  <div class="panel">
-    <h2>Time simulator (demo aid — previews the full-day curve)</h2>
-    <div class="sim-row">
-      <label><input type="checkbox" id="sim-toggle" /> Simulate time of day</label>
-      <input type="range" id="sim-slider" min="0" max="24" step="0.1" value="12" disabled />
-      <span id="sim-label">12:00</span>
-    </div>
-  </div>
-
-  <div class="panel">
-    <h2>Gesture control</h2>
-    <div class="camera-layout">
-      <div class="camera-preview">
-        <video id="camera-video" autoplay playsinline muted></video>
-      </div>
-      <div class="camera-controls">
-        <button id="camera-toggle" type="button">Enable camera</button>
-        <div class="pose-label">Status: <span id="camera-status">Off</span> — <span id="pose-label">—</span></div>
-        <div class="telemetry-row">
-          <div class="stat"><span class="label">FPS</span><span class="value" id="telemetry-fps">0</span></div>
-          <div class="stat"><span class="label">Latency</span><span class="value" id="telemetry-latency">0 ms</span></div>
-          <div class="stat"><span class="label">Confidence</span><span class="value" id="telemetry-confidence">—</span></div>
-          <div class="stat"><span class="label">Hand seen</span><span class="value" id="telemetry-hand">No</span></div>
+  <div class="page">
+    <div class="topbar">
+      <div class="brand">
+        <div class="brand-mark">💡</div>
+        <div>
+          <h1>ChronoGlow</h1>
+          <p class="tagline">Gesture-controlled circadian lighting, coached by AI</p>
         </div>
-        <div id="camera-error" class="camera-error" hidden></div>
+      </div>
+      <div class="mode-badge" id="mode-badge" data-mode="auto">
+        <span class="mode-dot"></span>
+        <span id="hud-mode">auto</span>
       </div>
     </div>
-  </div>
 
-  <div class="panel">
-    <h2>Gesture calibration</h2>
-    <div id="calibration-form"></div>
-    <div class="sim-row" style="margin-top: 12px;">
-      <button id="reset-thresholds" type="button">Reset to defaults</button>
-    </div>
-  </div>
-
-  <div class="panel">
-    <div class="agent-header">
-      <h2 style="margin: 0;">AI agents — Coach · Calibration · Health <span id="agent-status" style="color: var(--accent); font-weight: 600;">Enabled</span></h2>
-      <div class="agent-buttons">
-        <button id="run-coach" type="button">Run Coach now</button>
-        <button id="run-calibration" type="button">Run Calibration now</button>
-        <button id="run-health" type="button">Run Health now</button>
+    <!-- Hero: LED strip -->
+    <section class="card hero">
+      <div class="strip-stage">
+        <canvas id="led-strip"></canvas>
+        <div class="strip-glow"></div>
       </div>
-    </div>
-    <div id="proposal-banner" class="banner banner-proposal" hidden>
-      <span id="proposal-text"></span>
-      <span>
-        <button id="proposal-accept" type="button">Accept</button>
-        <button id="proposal-dismiss" type="button">Dismiss</button>
-      </span>
-    </div>
-    <div id="notify-banner" class="banner banner-notify" hidden></div>
-    <div id="agent-log" class="agent-log"></div>
+      <div class="hero-readout">
+        <div class="readout primary"><span class="label">Color temp</span><span class="value" id="hud-temp">—</span></div>
+        <div class="readout primary"><span class="label">Brightness</span><span class="value" id="hud-brightness">—</span></div>
+        <div class="readout"><span class="label">Clock</span><span class="value" id="hud-clock">—</span></div>
+      </div>
+    </section>
+
+    <!-- Time simulator -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title"><span class="icon">🌗</span> Preview the full-day curve</h2>
+      </div>
+      <p class="card-sub" style="margin-bottom: 14px;">Skip ahead instead of waiting in real time — see how the light shifts from midnight to midnight.</p>
+      <div class="sim-control">
+        <label class="sim-toggle-wrap switch-label">
+          <span class="switch">
+            <input type="checkbox" id="sim-toggle" />
+            <span class="switch-track"></span>
+          </span>
+          Simulate time of day
+        </label>
+        <div class="slider-row">
+          <span>🌙</span>
+          <input type="range" id="sim-slider" min="0" max="24" step="0.1" value="12" disabled />
+          <span>☀️</span>
+          <span id="sim-label">12:00</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Gesture control -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title"><span class="icon">🖐️</span> Gesture control</h2>
+      </div>
+      <div class="gesture-layout">
+        <div>
+          <div class="camera-preview">
+            <video id="camera-video" autoplay playsinline muted></video>
+          </div>
+          <button id="camera-toggle" type="button" class="btn btn-primary btn-block" style="margin-top: 12px;">Enable camera</button>
+          <div class="status-line" id="camera-status-line">
+            <span class="status-dot"></span>
+            <span id="camera-status">Off</span> — <span id="pose-label">—</span>
+          </div>
+          <div class="telemetry-row">
+            <span class="chip">FPS<span class="value" id="telemetry-fps">0</span></span>
+            <span class="chip">Latency<span class="value" id="telemetry-latency">0 ms</span></span>
+            <span class="chip">Conf.<span class="value" id="telemetry-confidence">—</span></span>
+            <span class="chip">Hand<span class="value" id="telemetry-hand">No</span></span>
+          </div>
+          <div id="camera-error" class="camera-error" hidden></div>
+        </div>
+        <div>
+          <p class="card-sub" style="margin: 0 0 12px;">Five gestures, always available once the camera is on:</p>
+          <div class="gesture-guide">
+            <div class="gesture-card"><span class="emoji">✊</span><div class="name">Fist</div><div class="action">Lights off</div></div>
+            <div class="gesture-card"><span class="emoji">🖐️</span><div class="name">Open palm</div><div class="action">Lights on</div></div>
+            <div class="gesture-card"><span class="emoji">👈👉</span><div class="name">Swipe</div><div class="action">Cooler / warmer</div></div>
+            <div class="gesture-card"><span class="emoji">🤏</span><div class="name">Pinch + move</div><div class="action">Adjust brightness</div></div>
+            <div class="gesture-card"><span class="emoji">🔄</span><div class="name">Hold palm 2s</div><div class="action">Back to auto</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Agents -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title"><span class="icon">🤖</span> AI agents <span class="pill" id="agent-status">Enabled</span></h2>
+        <div class="agent-toolbar">
+          <div class="agent-buttons">
+            <button id="run-coach" type="button" class="btn btn-sm">Run Coach</button>
+            <button id="run-calibration" type="button" class="btn btn-sm">Run Calibration</button>
+            <button id="run-health" type="button" class="btn btn-sm">Run Health</button>
+          </div>
+        </div>
+      </div>
+      <p class="card-sub" style="margin-bottom: 14px;">Circadian Coach nudges you toward healthier lighting, Gesture Calibration self-tunes recognition thresholds, and System Health reverts to auto if gesture input becomes unreliable.</p>
+      <div id="proposal-banner" class="banner banner-proposal" hidden>
+        <span id="proposal-text"></span>
+        <span>
+          <button id="proposal-accept" type="button" class="btn btn-sm btn-primary">Accept</button>
+          <button id="proposal-dismiss" type="button" class="btn btn-sm btn-ghost">Dismiss</button>
+        </span>
+      </div>
+      <div id="notify-banner" class="banner banner-notify" hidden></div>
+      <div id="agent-log" class="agent-log"></div>
+    </section>
+
+    <!-- Advanced: calibration -->
+    <details class="card">
+      <summary>
+        <h2 class="card-title"><span class="icon">🎛️</span> Gesture calibration</h2>
+        <span class="chev">▸</span>
+      </summary>
+      <div class="details-body">
+        <p class="card-sub" style="margin-bottom: 14px;">Bounded thresholds — tunable by you or by the Gesture Calibration Agent, always clamped to a safe range. Saved automatically in this browser.</p>
+        <div id="calibration-form"></div>
+        <button id="reset-thresholds" type="button" class="btn btn-sm" style="margin-top: 10px;">Reset to defaults</button>
+      </div>
+    </details>
+
+    <!-- Advanced: benchmarking -->
+    <details class="card">
+      <summary>
+        <h2 class="card-title"><span class="icon">📊</span> Benchmarking</h2>
+        <span class="chev">▸</span>
+      </summary>
+      <div class="details-body">
+        <p class="card-sub" style="margin-bottom: 14px;">
+          Pick a gesture, click Arm, then perform it in front of the camera within a couple
+          seconds — the next classified pose/swipe is recorded as one trial. Aim for ~30
+          trials per gesture; re-run under different lighting for the robustness check.
+          Color-science correctness runs separately, no camera needed:
+          <code>node scripts/benchmark-color-science.mjs</code>.
+        </p>
+        <div class="sim-control">
+          <select id="bench-gesture"></select>
+          <button id="bench-arm" type="button" class="btn btn-sm">Arm trial</button>
+          <span id="bench-status" class="chip">Idle</span>
+          <button id="bench-clear" type="button" class="btn btn-sm btn-ghost">Clear trials</button>
+        </div>
+        <div id="bench-counts" class="bench-counts"></div>
+        <div id="bench-latency" class="card-sub" style="margin-top: 12px;"></div>
+        <div class="agent-buttons" style="margin-top: 14px;">
+          <button id="bench-export-csv" type="button" class="btn btn-sm">Export CSV</button>
+          <button id="bench-export-json" type="button" class="btn btn-sm">Export JSON</button>
+          <button id="bench-export-session" type="button" class="btn btn-sm">Export full session</button>
+        </div>
+      </div>
+    </details>
+
+    <footer>
+      Phase 1 — software only, simulated LED strip. Real IR sensor + WS2812B strip planned for Phase 2.<br />
+      <a href="https://github.com/vivaanwarrier/chronoglow" target="_blank" rel="noopener">Source on GitHub</a>
+    </footer>
   </div>
 
-  <div class="panel">
-    <h2>Benchmarking</h2>
-    <p style="color: var(--muted); font-size: 0.85rem; margin-top: -6px;">
-      Gesture accuracy: pick a gesture, click Arm, then perform it in front of
-      the camera within a couple seconds — the next classified pose/swipe is
-      recorded as one trial. Record ~30 trials per gesture (spec section 7);
-      re-run under a couple of lighting conditions for the robustness check.
-      Color-science correctness runs separately and needs no camera:
-      <code>node scripts/benchmark-color-science.mjs</code>.
-    </p>
-    <div class="sim-row">
-      <select id="bench-gesture" style="background:#0e0e14;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 10px;"></select>
-      <button id="bench-arm" type="button">Arm trial</button>
-      <span id="bench-status">Idle</span>
-      <button id="bench-clear" type="button">Clear trials</button>
-    </div>
-    <div id="bench-counts" style="margin-top: 10px; font-size: 0.88rem;"></div>
-    <div id="bench-latency" style="margin-top: 10px; font-size: 0.85rem; color: var(--muted);"></div>
-    <div class="sim-row" style="margin-top: 12px;">
-      <button id="bench-export-csv" type="button">Export trials (CSV)</button>
-      <button id="bench-export-json" type="button">Export trials (JSON)</button>
-      <button id="bench-export-session" type="button">Export full session (agent log + telemetry)</button>
-    </div>
-  </div>
+  <div id="toast-container"></div>
 
   <script type="module" src="/src/main.js"></script>
 </body>
