@@ -13,9 +13,18 @@ import { getThresholds, updateThresholds } from "./../thresholds.js";
 
 const COACH_INTERVAL_MS = 90_000;
 const CALIBRATION_LOG_STEP = 20;
+const CALIBRATION_COOLDOWN_MS = 60_000;
 const HEALTH_CHECK_INTERVAL_MS = 5_000;
 const HEALTH_COOLDOWN_MS = 60_000;
 const HAND_LOST_THRESHOLD_MS = 30_000;
+
+// A "classified gesture" for calibration purposes is a recognized pose or
+// event -- not every raw camera frame (most frames are "no hand"/"neutral"
+// background noise at ~30fps, and counting those would fire this agent
+// every few seconds just from the camera being on).
+function isGestureEntry(entry) {
+  return entry.event || entry.pose === "fist" || entry.pose === "open_palm" || entry.pose === "pinch";
+}
 
 const decisionLog = [];
 const listeners = new Set();
@@ -59,6 +68,7 @@ async function callAgent(agentType, context) {
 export function createAgentOrchestrator(handlers = {}) {
   let disabled = false;
   let lastHealthCallAt = 0;
+  let lastCalibrationCallAt = 0;
   let lastCalibrationLogLength = 0;
   let pendingProposal = null;
 
@@ -160,9 +170,13 @@ export function createAgentOrchestrator(handlers = {}) {
 
   function maybeRunCalibration() {
     if (disabled) return;
-    const log = getRecentClassifications(1000);
-    if (log.length - lastCalibrationLogLength >= CALIBRATION_LOG_STEP) {
-      lastCalibrationLogLength = log.length;
+    const now = Date.now();
+    if (now - lastCalibrationCallAt < CALIBRATION_COOLDOWN_MS) return;
+
+    const gestureCount = getRecentClassifications(1000).filter(isGestureEntry).length;
+    if (gestureCount - lastCalibrationLogLength >= CALIBRATION_LOG_STEP) {
+      lastCalibrationLogLength = gestureCount;
+      lastCalibrationCallAt = now;
       runCalibration();
     }
   }
