@@ -1,90 +1,117 @@
-# ChronoGlow — Design Document
+# ChronoGlow Design Doc
 
-## 1. Problem statement & motivation
+This document walks through how ChronoGlow works and why it's built the way it is. It's meant to be read by someone who wants to actually understand the system, not just skim a bullet list, so it's written as prose with real explanations, not just a spec restated as headers.
 
-Circadian (human-centric) lighting research shows that color temperature and
-brightness affect alertness and sleep onset — cool, bright light in the
-evening delays melatonin release, while warm, dim light supports winding
-down. Smart bulbs that auto-schedule this exist, but the everyday control
-surface is still an app or a voice assistant, which is a poor fit for a room
-where you're already mid-task (cooking, working out, falling asleep) and
-don't want to touch a phone.
+## What this is
 
-ChronoGlow explores a hands-free alternative: an automatic circadian curve
-that you can nudge with a small, deliberate gesture vocabulary, without ever
-picking up a device. Phase 1 builds and validates the whole system —
-gesture recognition, the color engine, and the agent layer — entirely in
-the browser, against a simulated LED strip, so the gesture-to-action logic
-and agent architecture can be validated before any hardware is involved.
-Phase 2 (section 6) swaps only the input/output ends for a real sensor and
-LED strip.
+ChronoGlow is a smart lighting system you control with hand gestures instead of an app or a voice assistant. It runs a circadian lighting curve automatically (cool and bright during the day, warm and dim at night, based on real color science), and you can nudge that curve with your hand in front of a webcam: a fist to kill the lights, an open palm to turn them on, a swipe to shift the color temperature, a pinch-and-move to adjust brightness, and holding your palm open for two seconds to hand control back to the automatic curve. Three small AI agents sit on top of that: one nudges you back toward healthier lighting if you leave a manual override on too long, one tunes the gesture recognition thresholds based on how well they're actually working for you, and one watches for the system breaking (camera dying, hand tracking stalling) and reverts to a safe state if it does.
 
-## 2. Architecture
+Right now this is Phase 1, and it's entirely software. There's no physical lighting hardware yet. The webcam feeds a simulated LED strip drawn on an HTML canvas. That's deliberate: the interesting, hard-to-get-right parts of this project (gesture recognition, the color curve, the agent decision logic) don't need real hardware to build or test, and getting them right in software first means Phase 2 is a much smaller lift, mostly plumbing.
+
+## Why gestures, and why this instead of just another smart bulb app
+
+The circadian lighting research behind this isn't new or controversial: light color and brightness affect your alertness and how easily you fall asleep. Cool, bright light late in the evening pushes back melatonin release. Warm, dim light in the evening helps you wind down. This is well established, and there are already smart bulbs that auto-schedule this kind of curve.
+
+What bugged me about the existing options is the control surface. Every smart lighting app assumes you're going to pull out your phone or talk to a voice assistant, and that's a bad fit for exactly the moments you'd want to adjust the light. You're cooking with wet or full hands. You're mid-workout. You're lying in bed and the last thing you want to do is pick up a bright phone screen, which undoes the exact wind-down effect you were going for in the first place. A gesture is faster and doesn't need a device in your hand at all.
+
+So the pitch is: keep the automatic curve doing the sensible default thing, and let a handful of clear, deliberate gestures override it in the moment. Nothing about this requires the lights to be smart in a complicated way. It requires the input to be something other than a screen.
+
+## Scope of Phase 1 versus Phase 2
+
+Phase 1, what's built right now, is entirely browser based. A webcam plus Google's MediaPipe HandLandmarker model does hand tracking, my own code turns those hand landmarks into recognized gestures, a color engine computes what the lighting should look like at a given time of day, and a canvas renders a fake LED strip that eases between colors instead of snapping. Three agents built on the Claude API sit on top of all that.
+
+Phase 2 is real hardware: an IR sensor instead of a webcam, and a real WS2812B addressable LED strip instead of a canvas drawing, both wired to an Arduino. The important thing about how Phase 1 is built is that none of the actual logic changes when Phase 2 happens. The color engine doesn't care where its inputs come from. The gesture-to-action mapping doesn't care whether landmarks came from a camera or a proximity sensor. The System Health agent doesn't care whether "camera error" means a denied browser permission or a disconnected physical sensor, because it only ever sees a telemetry object with a shape like `{ handDetected, lastHandDetectedAt, cameraError }`. Swapping the hardware in later means writing a new module that produces that same shape of data and writes to the same shared state object. It's a swap at the edges, not a rewrite.
+
+## System architecture
 
 ```
-[Webcam] → [MediaPipe HandLandmarker] → [Gesture Classifier] ─┐
-                                                                 ├──> [Shared State: {hue, brightness, colorTempK, mode}]
-[System Clock] → [Circadian Color Engine] ────────────────────┘                    │
-                                                                                      ▼
-                                                          [Canvas Renderer: simulated LED strip]
-[Event/Interval Triggers] → [Agent Orchestrator] → calls → [/api/agent backend] → [Claude API + tool use]
-        │                          │
-        │                          ├─ Circadian Coach Agent   → proposes state changes
-        │                          ├─ Gesture Calibration Agent → updates threshold config
-        │                          └─ System Health Agent      → can force shared state to safe fallback
-        └─ reads: shared state, gesture log, telemetry log
+[Webcam] -> [MediaPipe HandLandmarker] -> [Gesture Classifier] --+
+                                                                    +--> [Shared State: {hue, brightness, colorTempK, mode}]
+[System Clock] -> [Circadian Color Engine] -----------------------+                    |
+                                                                                         v
+                                                           [Canvas Renderer: simulated LED strip]
+[Interval/event triggers] -> [Agent Orchestrator] -> calls -> [/api/agent backend] -> [Claude API, tool use]
+        |                          |
+        |                          +- Circadian Coach     -> proposes state changes
+        |                          +- Gesture Calibration -> updates threshold config
+        |                          +- System Health       -> can force shared state to a safe fallback
+        +- reads: shared state, gesture log, telemetry log
 ```
 
-## 3. Agents and arbitration rule
+The frontend is vanilla JavaScript, no framework, loaded as plain ES modules straight from `index.html` with no build step. That was a deliberate choice, not laziness: this project doesn't have the kind of UI complexity (deep component trees, shared client state across many views) that a framework earns its keep on, and skipping the build step means anyone can clone the repo and open it without an install-and-compile cycle getting in the way. The one place that does need a real backend is the three agents, because an LLM API key can't safely live in code that ships to a browser. That backend is a single Vercel serverless function, `api/agent.js`, and it does one job: take a request, call Claude with the right tools for whichever agent is asking, and hand back the result. No database, no session state, no user accounts. It's a pass-through, not an application server.
 
-- **Circadian Coach Agent** — behavioral advisor for lighting/sleep health. Proposes only; user accepts via gesture.
-- **Gesture Calibration Agent** — tunes recognition thresholds from the session's own classification log. Writes only to threshold config.
-- **System Health / Fallback Agent** — supervises robustness; can force a revert to the automatic curve.
+## The circadian color engine
 
-**Arbitration rule:** System Health Agent fallback actions always override Circadian Coach suggestions (safety beats preference). Gesture Calibration Agent only ever writes to the threshold config, never to the lighting shared state, so it can't conflict with the other two agents.
+The engine (`src/colorEngine.js`) does two things: it maps a time of day to a target color temperature and brightness, and it converts that color temperature in Kelvin into an RGB value the canvas can actually draw.
 
-## 4. Key design decisions
+The time-of-day curve is a set of anchor points (midnight, 6am, 8am, noon, 3pm, 5pm, 7pm, 9pm, 11pm, and back to midnight) with a color temperature and brightness at each one, smoothed between points with a cubic smoothstep function so the transitions are gradual instead of snapping from one value to the next. Midday sits around 6500K near full brightness, which reads as a cool, slightly blue white. Late evening drops down toward 2000K at low brightness, which reads as a warm amber, closer to candlelight. These aren't arbitrary numbers I picked because they looked nice. They're roughly in line with published human-centric lighting curves and the Kruithof range that's commonly cited for comfortable light appearance at different brightness levels.
 
-- **A thin backend only for the agents, nothing else.** Gesture recognition, the color engine, and rendering are all cheap, latency-sensitive, and stay entirely client-side — routing them through a server would add network latency for no benefit. Only the agent LLM calls need a server, because the Anthropic API key can't live in browser code. `/api/agent` is a pass-through, not an app backend: no database, no session state, no auth.
-- **Shared-state separation, single writer per concern.** `state.js` is the one place `{hue, brightness, colorTempK, mode}` lives. `gestureController.js` is the only module allowed to turn a classified gesture into a state change; `orchestrator.js` is the only module allowed to apply an agent's decision. This mirrors the arbitration rule (section 3) in code, not just in the prompt text — the Gesture Calibration Agent's tool set literally has no state-mutating tool, so it can't touch lighting even if it tried.
-- **The backend runs its own bounded tool-use loop per request, server-side.** The frontend gathers `context` (current state, override history, classification log, thresholds, telemetry) once and sends it with the request. The backend's `get_*` tools resolve directly against that `context` object — no live round-trip back to the browser mid-loop, and no persistence between requests. This keeps the endpoint genuinely stateless while still giving each agent a real perceive-tool-decide loop (capped at 4 iterations) rather than a single forced tool call.
-- **Defense-in-depth on threshold bounds.** `update_thresholds` inputs are clamped twice: once in the backend (before the action is even returned to the frontend) and again in `thresholds.js` when the frontend applies it. Both clamps share the same `BOUNDS`/`clampThresholdPatch` source of truth, so there's no drift between them — a hallucinated or out-of-range value from the model can't degrade gesture recognition below a usable floor.
-- **Pure-logic modules are unit-tested without a browser.** `gestureClassifier.js` (landmarks → gesture) and `benchmark.js` (trials → confusion matrix / precision-recall) take no DOM/MediaPipe dependency, so they run and are verified under plain Node (`scripts/test-*.mjs`) — the parts of the system most worth getting exactly right are also the cheapest to test.
+The Kelvin-to-RGB conversion uses Tanner Helland's well-known polynomial approximation, which is a cheap, closed-form fit to how a blackbody radiator's color shifts as its temperature changes. I didn't want to just trust that it was accurate, so I checked it against an independently derived reference rather than checking the algorithm against itself. The reference path is: take a target Kelvin value, convert it to CIE xy chromaticity coordinates using the Kim et al. 2002 approximation for the Planckian locus (a completely different derivation from Tanner Helland's, based on the actual CIE color matching functions rather than an RGB-space polynomial fit), convert that to CIE XYZ, then to linear sRGB, then gamma-encode it. Running both methods across twelve temperatures spanning the engine's actual 2000K to 6500K range gives a mean error of about 2.47 out of 255 per channel, worst case 4.0 out of 255 at 2200K. That's roughly one percent off, which is well within what you'd expect from comparing two different approximation methods rather than either one against a lab-measured ground truth. The script that runs this comparison is `scripts/benchmark-color-science.mjs`, and it writes its results to `docs/benchmarks/color-science.csv` and `.json` so the numbers aren't just asserted in this document, they're reproducible.
 
-## 5. Benchmark methodology & results
+## Gesture recognition
 
-See spec section 7 for the full plan. Methodology and status per check:
+MediaPipe's HandLandmarker gives back 21 landmark points per detected hand, each one a normalized (x, y, z) position. From those, `gestureClassifier.js` derives a handful of features every frame: the palm center (averaged from the wrist and the four finger base joints), a palm size measurement used to normalize everything else (so the same physical gesture reads the same whether your hand is close to the camera or far from it), the distance from each fingertip to the palm center, and the distance between the thumb tip and index tip specifically for pinch detection.
 
-| Check | Method | Result |
-|---|---|---|
-| **Color-science correctness** | `kelvinToRgb()` (Tanner Helland RGB-space fit) compared against an independently-derived reference: Kim et al. 2002 CCT→CIE-xy Planckian-locus approximation → CIE XYZ → linear sRGB → gamma-encoded sRGB, at 12 temperatures spanning the engine's 2000K-6500K range. | **Run.** Mean |Δ| = 2.47/255 (~1%) across all 12 temperatures; worst case 4.0/255 at 2200K. Full table: [docs/benchmarks/color-science.csv](docs/benchmarks/color-science.csv) / `.json`. Reproduce with `node scripts/benchmark-color-science.mjs`. |
-| **Gesture recognition accuracy** | In-app Benchmarking panel: arm a gesture, perform it in front of the camera, the next classified pose/swipe is logged as a trial (predicted vs. intended). Confusion matrix and per-gesture precision/recall computed live; export to CSV/JSON. Target ~30 trials/gesture per spec. | Tooling built (`src/benchmark.js`) and unit-tested against synthetic trials (`node scripts/test-benchmark.mjs`, 15/15 passing) — the confusion-matrix math is verified, but real trial data requires a live camera and a hand, which this build environment doesn't have. **Not yet run with real data.** |
-| **Latency** | Every classified frame logs `latencyMs` (detection call to classification result) to the telemetry log; the Benchmarking panel reports avg/p95/worst. | Instrumented end-to-end (`src/handTracking.js` → `src/telemetry.js`) but has no samples without a live camera. **Not yet run with real data.** |
-| **Robustness (lighting)** | Re-run the gesture-accuracy recorder under 2-3 lighting conditions; compare per-gesture accuracy deltas across exports. | Same tooling as accuracy above. **Not yet run.** |
-| **Agent decision quality** | Every agent call logs its action(s) and stated reason (`src/agents/orchestrator.js`); "Export full session" dumps this log for manual review (~20 Coach, ~20 Calibration samples per spec). | **Run (small sample).** All 3 agents tested live via `node scripts/test-agent-real.mjs` against realistic scenarios; reviewed and rated in [docs/benchmarks/agent-decisions.md](docs/benchmarks/agent-decisions.md). All 3 decisions were sensible -- notably, the Calibration Agent correctly identified a deliberately-synthetic classification log as implausible and declined to tune against it rather than overfitting to noise. This is a 1-per-agent smoke sample, not the full ~20-per-agent review the spec describes -- that still needs a real session. |
+From those features, a static pose gets classified every frame as one of fist, open palm, pinch, or neutral, using distance thresholds. On top of that static classification, a small state machine watches for two things that aren't single-frame poses: a fast horizontal palm movement, which becomes a swipe left or right, and an open palm held continuously for at least two seconds, which becomes the reset-to-auto gesture. The swipe detection keeps a short rolling window of recent palm x-positions and computes a velocity from it, with a cooldown so one swipe doesn't get counted five times as your hand decelerates.
 
-**What's been verified end-to-end:** all 3 agents have run for real against
-a live `ANTHROPIC_API_KEY` and produced sensible, correctly-reasoned
-decisions (see the table above and
-[docs/benchmarks/agent-decisions.md](docs/benchmarks/agent-decisions.md)).
-Before a key was available, `api/agent.js`'s Anthropic SDK call shape was
-already confirmed correct end-to-end — a syntactically valid but invalid
-API key reaches Anthropic's servers for real and comes back as a
-cleanly-handled `AuthenticationError` (`node scripts/test-agent-endpoint.mjs`).
+This classifier is pure logic. It takes an array of landmark points and a timestamp and returns a pose and possibly an event. It has no dependency on the DOM, on MediaPipe itself, or on a real camera, which means I could write a real unit test suite for it using synthetic hand data (`scripts/test-gesture-classifier.mjs`) rather than just eyeballing it in a browser. That test suite is what actually caught a real bug during development: the swipe cooldown timer was seeded at zero, which is indistinguishable from "a swipe just happened at time zero," and since `performance.now()` in a browser also starts near zero right after page load, a swipe performed in roughly the first half second after enabling the camera would have been silently swallowed. Fixed by seeding the cooldown at negative infinity instead.
 
-**What's still not verified with a real camera:** the MediaPipe
-HandLandmarker model loads and runs successfully in-browser (confirmed via
-its own console output), but this build environment's browser sandbox
-blocks camera access, so no real landmarks have been classified yet. The
-`gestureClassifier.js` state machine itself (fist / open palm / pinch /
-swipe left-right / hold-to-reset, plus the swipe-cooldown bug described in
-the repo's commit history) is fully verified against synthetic landmark
-sequences (`node scripts/test-gesture-classifier.mjs`, 9/9 passing) --
-real-camera testing is the one gap that needs you, not more code.
+The five thresholds that drive this classification (how close fingertips need to be to count as a fist, how far apart for an open palm, and so on) are not hardcoded constants sprinkled through the code. They live in `thresholds.js` as a single object with defined min and max bounds, exposed through a calibration panel in the UI and, more importantly, exposed as the actual write surface for the Gesture Calibration agent. That's worth dwelling on for a second: the Calibration agent doesn't have some special back door into the gesture logic. It calls the same `update_thresholds` function a human moving a slider would call, and that function clamps every value to its bounds before applying it, no matter who's calling it.
 
-## 6. Phase 2 hardware roadmap
+## Shared state and why only one thing writes to it
 
-- Swap webcam + MediaPipe for a real IR proximity/reflectance sensor wired to an Arduino.
-- Swap the on-screen canvas renderer for a real WS2812B addressable LED strip driven by the Arduino.
-- Communication via the Web Serial API or a small Python bridge script.
-- The color engine, gesture-to-action mapping, and agent logic do not change — only the input/output ends are replaced. The System Health Agent is designed to supervise real sensor telemetry later using the same tool interface it uses for webcam telemetry now.
+The lighting state that actually gets rendered is a single small object: `{ hue, brightness, colorTempK, mode }`, where `mode` is either `auto` or `manual`. It lives in one place, `state.js`, and every other module reads it through a getter and a subscribe function rather than reaching in and mutating it directly.
+
+Only two modules are allowed to write to it. `gestureController.js` is the only place a classified gesture turns into a lighting change. `agents/orchestrator.js` is the only place an agent's decision gets applied. This isn't just a style preference, it's how the arbitration rule between the agents actually gets enforced in code rather than just being a sentence in a system prompt that the model could ignore. The Gesture Calibration agent's tool set literally does not include any tool that touches lighting state. It only has `update_thresholds`. Even if the model somehow decided lighting state needed to change, there's no tool call it could make that would do it. That's a much stronger guarantee than trusting a well-written prompt.
+
+## The three agents
+
+All three agents are the same underlying model (`claude-opus-5` by default, overridable through an environment variable), the same tool-use mechanism, and the same backend endpoint. What makes them different agents rather than three copies of the same thing is the system prompt and the specific tools each one is given.
+
+**Circadian Coach** is a behavioral advisor, not a controller. It runs roughly every ninety seconds while a manual override is active (it has nothing useful to say while the system is already on the automatic curve, so it doesn't run at all otherwise), and it looks at the current state plus the recent override history to decide whether a nudge back toward the circadian curve is warranted. Its only action tool is `propose_lighting_change`, and that word "propose" is load-bearing: the tool doesn't touch shared state at all, it just returns a suggestion that shows up in the UI for you to accept or dismiss. I tested this against a realistic scenario (a cool 6200K override left on since before midnight, now 4:30am) and it proposed a gentle move to about 4200K at 65 percent brightness rather than jumping straight to the extreme, with reasoning that correctly weighed both how long the override had been active and how badly it fit the time of day.
+
+**Gesture Calibration** watches the session's own classification log for patterns like repeated misclassification or a run of low-confidence detections, and adjusts thresholds by small amounts (roughly five to ten percent of the current value) when it sees a real pattern. When I tested it against a deliberately synthetic, obviously fake classification log (constant confidence score across different poses, constant latency, suspiciously perfect timing), it noticed the data didn't look like it came from a real camera feed and declined to change anything, explaining exactly why. That was a genuinely good result. The realistic failure mode for a tool like this is fitting configuration to noise, and it didn't do that.
+
+**System Health** is the safety net. It watches system telemetry (frames per second, whether a hand has been seen recently, camera errors) and, if gesture input looks unreliable while a manual override is active, it calls `revert_to_auto_curve` and `notify_user` together in the same turn. This is the one agent whose decisions always win. If Health decides to revert, that overrides anything Coach might have proposed, and the orchestrator code enforces this directly by clearing any pending Coach proposal the moment a Health revert happens. I tested it against a scenario where the gesture pipeline had gone completely silent (zero frames per second, zero confidence, no camera error reported) and it correctly treated that as unsafe rather than requiring an explicit error flag before acting, which matters because a stalled pipeline with no error is arguably worse than one that fails loudly.
+
+## The agent backend and the tool-use loop
+
+Every agent call goes through the same endpoint, `POST /api/agent`, with a body of `{ agentType, context }`. The frontend gathers whatever that agent needs (current state, override history, recent classification log, current thresholds, system telemetry, whichever subset is relevant) into a plain JSON object before making the call.
+
+On the backend, each agent gets a small set of tools. Some are read tools, like `get_current_state` or `get_recent_classification_log`, and some are action tools, like `propose_lighting_change` or `revert_to_auto_curve`. The read tools don't hit a database or make another network call. They resolve directly against the `context` object the frontend already sent, so a "tool call" from the model's perspective is really just the model asking to see a specific slice of data it was already given, formatted as a proper function call rather than expecting it all to be perfectly parsed out of a wall of text. The backend runs a loop, capped at four iterations, that keeps answering these read tool calls until the model either calls an action tool or decides it has nothing to do. Once an action tool gets called, the loop stops immediately and that action gets returned to the frontend, which is the only thing that actually applies it.
+
+I chose to run this loop inside the single HTTP request rather than trying to keep any state between requests, specifically so the backend can stay genuinely stateless. There's no session to manage, no conversation history to store, nothing that needs a database. Each call to `/api/agent` is self-contained from start to finish.
+
+## Getting the cost model right took two real fixes
+
+This is worth being honest about, because both of these were real bugs, not hypothetical ones, and they only surfaced because someone was actually paying for the API calls and noticed the credits moving faster than expected.
+
+The first version of the Coach agent's trigger ran on a plain interval, once every ninety seconds, with no gate at all. That meant an idle browser tab sitting in automatic mode, doing nothing, would still fire a real Coach API call every ninety seconds indefinitely, because the code never checked whether there was anything for Coach to actually evaluate. The fix was simple once spotted: only run that interval callback if the lighting mode is currently manual, since Coach's entire job is reacting to overrides and there's nothing to react to otherwise.
+
+The second bug was worse and I missed it on the first pass. The Calibration agent's trigger was meant to fire after roughly twenty classified gestures accumulated, but the code was counting every processed camera frame toward that total, not just frames where an actual gesture got recognized. MediaPipe processes something like thirty frames a second, and most of those frames are just "no hand" or idle background noise, but they were all getting logged and all counted the same as a real fist or swipe. Since the check ran every five seconds and the camera alone produces far more than twenty log entries in five seconds, simply turning the camera on, with no gestures at all, fired a real Calibration API call roughly every five seconds. The fix was to only count log entries that represent an actually recognized pose or event, and to add a sixty second cooldown on top as a second safety margin.
+
+On top of both fixes, there's now a manual "auto-run" toggle in the UI, off by default and remembered across visits. With it off, nothing calls the API on its own at all, only the explicit "run this agent now" buttons do. That's not meant to replace the two fixes above, it's meant to be a guarantee that doesn't depend on me having gotten the gating logic exactly right everywhere, since I'd already been wrong about it once.
+
+## Frontend structure and a few UI decisions
+
+The frontend splits cleanly by concern: `colorEngine.js` and `renderer.js` for the lighting curve and its visual representation, `gestureClassifier.js` and `handTracking.js` for turning camera frames into recognized gestures, `gestureController.js` for turning those gestures into state changes, `thresholds.js` and `telemetry.js` as small shared stores, `agents/orchestrator.js` for scheduling and dispatching agent calls, and `benchmark.js` for the accuracy-testing tooling. `main.js` is the only place that wires all of this to actual DOM elements, which keeps every other module testable without a browser.
+
+The UI itself went through a real redesign partway through the project, moving from something that looked more like a debug console (raw stat readouts, a monospace log dump) to something with an actual visual identity: a hero card for the simulated LED strip with an ambient glow that matches the current light color, a plain-language explanation of what the project is and why up front, and the more developer-facing panels (threshold calibration, the benchmarking suite) tucked into collapsed sections so a first-time visitor sees the actual product before the internals. Corners are square and colors are flat rather than gradients, which was a deliberate stylistic choice toward something plainer and more utilitarian looking. There are also a few small quality-of-life additions: toast notifications when a gesture actually changes something, calibration thresholds that persist across page reloads, and three one-click scenario buttons (nine PM wind-down, seven AM wake-up, cooking with your hands full) that jump the time-of-day preview to a specific moment and show a one-line explanation of why gesture control matters right then. Those scenario buttons don't touch the camera or the API, so they're free to demo as many times as you want.
+
+## Testing and what's actually been verified
+
+The parts of this system that are pure logic, with no dependency on a browser, a camera, or a live network call, have real unit tests: the gesture classifier against synthetic landmark sequences (`scripts/test-gesture-classifier.mjs`), and the confusion matrix and precision-recall math in the benchmarking suite against a hand-checked set of trials (`scripts/test-benchmark.mjs`).
+
+The agent backend has been exercised two different ways. Before a real API key was available, `scripts/test-agent-endpoint.mjs` confirmed the request shape was correct by sending a syntactically valid but fake key and confirming it came back as a properly handled authentication error from Anthropic's actual servers, not a crash. Once a real key was available, `scripts/test-agent-real.mjs` ran all three agents against realistic scenarios pulled from this document's own examples, and the results are reviewed by hand in `docs/benchmarks/agent-decisions.md`. All three produced sensible decisions.
+
+What hasn't been verified yet is gesture recognition against an actual human hand. The build and test environment this project was developed in doesn't have camera access, so everything about the classifier's real-world accuracy, its latency under real conditions, and how it holds up across different lighting is still unverified in practice, even though the tooling to measure all three (the benchmarking panel in the UI, which records trials and computes a live confusion matrix) is built and ready to use. That's the one meaningful gap left in Phase 1, and closing it needs an actual person in front of an actual webcam, not more code.
+
+## Known limitations
+
+The gesture vocabulary is small on purpose, five gestures, because a tight and reliable set beats a large and flaky one, but it does mean there's no way to do something like set an exact color temperature directly, only nudge it. The circadian curve's anchor points are fixed rather than personalized to an individual's actual sleep schedule. The System Health agent's thirty-second hand-lost threshold and sixty-second cooldown are reasonable defaults, not values tuned against real usage data, since real usage data doesn't exist yet. And the agent decision quality review in this document is a small sample, one real run per agent, not the fuller sample a proper evaluation would want, again because that needs sustained real usage to generate.
+
+## Phase 2: the hardware plan
+
+The webcam and MediaPipe get replaced by a real IR proximity or reflectance sensor wired to an Arduino, and the canvas renderer gets replaced by an actual WS2812B addressable LED strip, also driven by the Arduino. Communication between the browser and the Arduino happens either through the Web Serial API directly, or through a small local Python bridge script if a browser-to-serial connection turns out to be too fragile in practice.
+
+Nothing about the color engine, the gesture-to-action mapping, or any of the three agents changes for this. The System Health agent in particular was written with this in mind from the start: it only ever sees a telemetry object describing signal quality (is input being detected, how confident is it, is there an error), and it was deliberately never written to know or care whether that telemetry came from a webcam or a physical sensor. Phase 2 is a matter of writing a new module that produces telemetry in that same shape and feeds the same shared state object everything else already reads from, not a rewrite of the system.
