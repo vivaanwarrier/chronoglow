@@ -117,6 +117,21 @@ tickAuto();
 renderer.start();
 setInterval(tickAuto, simToggle.checked ? 200 : 5000);
 
+// --- Scenario presets (real-world framing, free -- just drives the sim) ---
+
+const scenarioCaptionEl = document.getElementById("scenario-caption");
+
+document.querySelectorAll(".scenario-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    simToggle.checked = true;
+    simSlider.disabled = false;
+    simSlider.value = btn.dataset.hour;
+    simLabel.textContent = formatHour(Number(simSlider.value));
+    tickAuto();
+    scenarioCaptionEl.textContent = btn.dataset.caption;
+  });
+});
+
 // --- Gesture control -------------------------------------------------
 
 const cameraToggleBtn = document.getElementById("camera-toggle");
@@ -428,7 +443,40 @@ subscribeAgentLog((log) => {
   }
 });
 
-orchestrator.start();
+const AUTO_AGENTS_STORAGE_KEY = "chronoglow-auto-agents";
+const autoAgentsToggle = document.getElementById("auto-agents-toggle");
+
+function loadAutoAgentsPreference() {
+  try {
+    return localStorage.getItem(AUTO_AGENTS_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function saveAutoAgentsPreference(enabled) {
+  try {
+    localStorage.setItem(AUTO_AGENTS_STORAGE_KEY, String(enabled));
+  } catch {
+    // localStorage unavailable -- preference just won't persist across reloads
+  }
+}
+
+// Off by default: with this unchecked, nothing calls the API on its own --
+// only the "Run ___ now" buttons do, so cost is always an explicit choice.
+autoAgentsToggle.checked = loadAutoAgentsPreference();
+if (autoAgentsToggle.checked) orchestrator.start();
+
+autoAgentsToggle.addEventListener("change", () => {
+  saveAutoAgentsPreference(autoAgentsToggle.checked);
+  if (autoAgentsToggle.checked) {
+    orchestrator.start();
+    showToast("🤖 Auto-run enabled");
+  } else {
+    orchestrator.stop();
+    showToast("⏸️ Auto-run paused");
+  }
+});
 
 // --- Benchmarking ---------------------------------------------------------
 
