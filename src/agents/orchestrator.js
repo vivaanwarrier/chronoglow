@@ -183,7 +183,12 @@ export function createAgentOrchestrator(handlers = {}) {
 
   function start() {
     if (coachTimer || healthTimer) return;
-    coachTimer = setInterval(runCoach, COACH_INTERVAL_MS);
+    coachTimer = setInterval(() => {
+      // Coach only has something to evaluate while an override is active --
+      // skip the API call entirely otherwise (this is the only thing
+      // standing between an idle open tab and a real charge every 90s).
+      if (getState().mode === "manual") runCoach();
+    }, COACH_INTERVAL_MS);
     healthTimer = setInterval(() => {
       maybeRunHealthCheck();
       maybeRunCalibration();
